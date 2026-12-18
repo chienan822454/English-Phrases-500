@@ -96,7 +96,7 @@ label{display:inline-flex;align-items:center;gap:4px;font-size:.92rem}
 .small{font-size:.82rem}
 /* 🎙️ 開口說 */
 .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.tp{display:flex;justify-content:space-between;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px;font-size:.92rem;cursor:pointer;text-align:left;min-height:44px}
+.tp,.fut{display:flex;justify-content:space-between;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px;font-size:.92rem;cursor:pointer;text-align:left;min-height:44px}
 .tkq{font-size:1.15rem;line-height:1.45}
 .tktime{font-size:1.6rem;text-align:center;margin:4px 0 8px;font-variant-numeric:tabular-nums}
 .tklive{min-height:3.2em;margin:10px 0;line-height:1.55;white-space:pre-wrap}
@@ -107,3 +107,8 @@ label{display:inline-flex;align-items:center;gap:4px;font-size:.92rem}
 .tkr summary{font-weight:400;padding:4px 0}
 .tkh{margin-top:16px}
 .tkw{margin-left:auto;font-weight:600}
+/* 💬 追問模式 */
+.fuc{border-left:5px solid var(--l3)}
+.fut small{flex:none}
+#fuIn{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:1rem;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:0 0 8px;resize:vertical}
+.fume{white-space:pre-wrap;overflow-wrap:anywhere}

@@ -1,4 +1,5 @@
 // 介面測試（Playwright／Chromium）：node tests/ui_test.js 網站網址
+// （含 V1.6.0 💬 追問模式：規則、打字和 🎤 完整一輪、辨識失敗改打字、晚到的辨識結果、離線、不存回答）
 const { chromium } = require('playwright');
 const URL0 = process.argv[2] || 'http://localhost:8080/';
 let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) } else console.log('✓ ' + m) };
@@ -9,9 +10,10 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()) });
   // 測試用的朗讀（很快念完）和語音辨識（回傳 window.__say 的內容）
   await p.addInitScript(() => {
-    Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { setTimeout(() => u.onend && u.onend(), 5) }, cancel() {}, getVoices: () => [{ name: 'Test US', lang: 'en-US' }, { name: 'Test TW', lang: 'zh-TW' }], onvoiceschanged: null }, configurable: true });
+    Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { (window.__spoken = window.__spoken || []).push(u.text); setTimeout(() => u.onend && u.onend(), 5) }, cancel() {}, getVoices: () => [{ name: 'Test US', lang: 'en-US' }, { name: 'Test TW', lang: 'zh-TW' }], onvoiceschanged: null }, configurable: true });
     window.SpeechSynthesisUtterance = function (t) { this.text = t };
     // 新版 Chromium 也有不加前綴的 SpeechRecognition，兩個都換成測試用的
+    // 一次辨識：回傳 window.__say（__sayErr＝出錯、__sayDelay＝晚一點才回來）
     // 🎙️ 開口說用連續聽寫（continuous）：每次 start 依序用 window.__talk 的一段 {say:[句子], end:true＝說完自己停, err:錯誤}
     window.__srStarts = 0;
     window.SpeechRecognition = window.webkitSpeechRecognition = class {
@@ -27,7 +29,8 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
           }, 30);
           return;
         }
-        setTimeout(() => { this.onresult && this.onresult({ results: [[{ transcript: window.__say || '' }]] }); this.onend && this.onend() }, 20)
+        const say = window.__say || '', err = window.__sayErr;
+        setTimeout(() => { if (err) this.onerror && this.onerror({ error: err }); else this.onresult && this.onresult({ results: [[{ transcript: say }]] }); this.onend && this.onend() }, window.__sayDelay || 20)
       }
       abort() { this.open = false }
       stop() { if (this.open) { this.open = false; setTimeout(() => this.onend && this.onend(), 10) } else this.stopReq = true }
@@ -305,6 +308,103 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   await p.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 }).catch(() => {});
   await ctx.setOffline(true); await p.reload();
   ok(await p.locator('#lvPick .chip').count() === 5, '離線也能開啟');
+  // 💬 追問模式（離線也能用：打字＋內建規則，不用網路）
+  await p.click('.tabs button[data-pg="dlg"]');
+  ok(await p.locator('#fuCard .fut').count() === 5 && await p.locator('#talkCard .tp').count() === 12 && await p.locator('#fuCard .tp').count() === 0 && await p.evaluate(() => !navigator.onLine), '追問模式：離線時對話頁也有 💬 追問模式（5 題），和 🎙️ 開口說分開');
+  ok(await p.evaluate(() => FU_TOPICS.every(t => TBYID[t.id] && t.r.length >= 5)), '追問模式：題目都是開口說裡現有的題目（編號對得到）');
+  const fx = await p.evaluate(() => [
+    ['t-greet-2', 'I watched a movie.'], ['t-greet-2', 'I stayed home.'], ['t-greet-2', 'I went hiking.'], ['t-greet-2', 'It was my birthday.'],
+    ['t-greet-2', "I didn't go hiking. I stayed home."], ['t-greet-2', "i didn't go hiking i stayed home"], ['t-greet-2', 'I watched a movie with my friend'],
+    ['t-greet-2', "I didn't go hiking."], ['t-greet-2', 'I wanted to go hiking, but it rained.'], ['t-greet-2', "I'm going to go hiking next weekend."],
+    ['t-greet-2', 'I watched a movie and went shopping.'], ['t-greet-2', 'Not bad.'], ['t-greet-2', 'I was sick, so I stayed home.'],
+    ['t-greet-2', ''], ['t-greet-2', '   '], ['t-greet-2', 'um'], ['t-greet-2', '我去爬山'],
+    ['t-food-1', "I don't like spicy food. I like sushi."], ['t-food-1', 'I like sushi and ramen.'], ['t-travel-1', "I don't drive. I take the bus."],
+    ['t-travel-1', 'I take the bus and then the MRT.'], ['t-verbs-2', "I don't like hiking. I like watching movies."], ['t-verbs-1', 'I eat breakfast and drink coffee.'],
+    ['t-greet-2', 'I watched a documentary about hiking.'], ['t-greet-2', 'I live near the mountains.'], ['t-greet-2', 'I watched my little brother.'],
+    ['t-greet-2', 'I hiked.'], ['t-greet-2', 'Hiking.'], ['t-greet-2', 'Hiking with my friends.'], ['t-greet-2', 'We went on a hike.'],
+    ['t-verbs-2', 'I like to hike.'], ['t-verbs-2', 'I like hiking.'], ['t-verbs-2', 'I live near the mountains.'], ['t-verbs-2', 'I watch a lot of hiking videos.'], ['t-verbs-2', 'I watch my kids.'],
+  ].map(([t, a]) => { const r = fuPick(t, a); return r.k + ':' + (r.en || '') }));
+  const fe = ['rule:What did you watch?', 'rule:What did you do at home?', 'rule:Where did you go hiking?', 'generic:Can you tell me a little more?',
+    'rule:What did you do at home?', 'rule:What did you do at home?', 'rule:What did you watch?',
+    'instead:Oh, what did you do instead?', 'rule:Oh no. So what did you do?', 'generic:Can you tell me a little more?',
+    'multi:Which part did you enjoy the most?', 'rule:Nice! What did you do?', 'rule:Oh no. Are you feeling better now?',
+    'empty:', 'empty:', 'empty:', 'noEnglish:',
+    'rule:How often do you eat it?', 'multi:Which one do you like the most?', 'rule:Is the bus usually on time?',
+    'multi:How long does the whole trip take?', 'rule:What do you like to watch?', 'rule:Do you eat breakfast at home or on the way?',
+    'rule:What did you watch?', 'generic:Can you tell me a little more?', 'rule:What did you do together?',
+    'rule:Where did you go hiking?', 'rule:Where did you go hiking?', 'rule:Where did you go hiking?', 'rule:Where did you go hiking?',
+    'rule:Where do you like to go hiking?', 'rule:Where do you like to go hiking?', 'generic:Can you tell me a little more?', 'rule:What do you like to watch?', 'rule:What do you usually do together?'];
+  const fbad = fe.map((e, i) => fx[i] === e ? '' : `#${i} ${fx[i]}≠${e}`).filter(Boolean);
+  ok(!fbad.length, '追問規則：看電影→What did you watch?、待在家→at home、爬山→Where did you go hiking?、否定、想做沒做、兩件事、聽不懂、空白；只提到山或爬山影片不問去哪裡爬山、watched my little brother 不問看了什麼' + (fbad.length ? '：' + fbad.join(' | ') : ''));
+  ok(await p.evaluate(() => fuPick('t-greet-2', 'I watched a movie. '.repeat(40)).k === 'rule' && fuPick('t-greet-2', 'x'.repeat(400) + ' I watched a movie').k === 'generic'), '追問規則：回答最多看前 300 個字');
+  const st0 = await p.evaluate(() => ({ keys: Object.keys(store).sort().join(), talk: JSON.stringify([store.talk, store.talkLog]), day: store.days[today()] || 0 }));
+  await p.evaluate(() => { window.__srStarts = 0; window.__spoken = [] });
+  await p.locator('#fuCard .fut').first().click();
+  ok((await p.locator('#study').innerText()).includes('How was your weekend?') && (await p.locator('#study').innerText()).includes('你週末過得怎麼樣？'), '追問模式：顯示題目和中文');
+  ok(await p.evaluate(() => window.__srStarts === 0 && window.__spoken.includes('How was your weekend?')), '追問模式：開始時念題目，不會自動開麥克風');
+  await p.click('#fuGo');
+  ok(await p.evaluate(() => FU.st === 'a1') && (await p.locator('#fuMsg').innerText()).includes('還沒有回答'), '追問模式：沒回答就送出，不會往下走');
+  await p.fill('#fuIn', 'um'); await p.click('#fuGo');
+  ok(await p.evaluate(() => FU.st === 'a1'), '追問模式：只有 um 不算回答');
+  await p.fill('#fuIn', "I didn't go hiking. I stayed home."); await p.click('#fuGo');
+  ok(await p.evaluate(() => FU.st === 'a2') && (await p.locator('#study').innerText()).includes('What did you do at home?'), "追問模式（打字）：I didn't go hiking. I stayed home. → What did you do at home?");
+  await p.click('#fuEdit');
+  ok(await p.inputValue('#fuIn') === "I didn't go hiking. I stayed home.", '追問模式：可以回去改剛才的回答（字還在）');
+  await p.fill('#fuIn', 'I watched a movie with my friend <b>x</b>'); await p.click('#fuGo');
+  ok((await p.locator('#study').innerText()).includes('What did you watch?'), '追問模式：改成 I watched a movie with my friend → What did you watch?');
+  await p.click('#fuFin');
+  ok(await p.evaluate(() => FU.st === 'a2') && (await p.locator('#fuMsg').innerText()).includes('還沒有回答'), '追問模式：第二個回答空白，不算完成');
+  await p.fill('#fuIn', 'A comedy.'); await p.evaluate(() => { fuFin(); fuFin() });
+  const fd = await p.evaluate(() => ({ st: FU.st, me: [...document.querySelectorAll('#study .fume')].map(e => e.textContent), b: document.querySelectorAll('#study .fume b').length, day: store.days[today()] || 0 }));
+  ok(fd.st === 'done' && fd.me.join('|') === 'I watched a movie with my friend <b>x</b>|A comedy.' && fd.b === 0, '追問模式：完成一輪，回答原樣顯示（不當成 HTML）');
+  ok(fd.day === st0.day + 1, '追問模式：連按兩次「完成」只算一次');
+  ok((await p.locator('#study').innerText()).includes('How about you? How was your weekend?') && !/\d+ 分/.test(await p.locator('#study').innerText()), '追問模式：完成後建議把問題丟回去，不打分數');
+  await p.click('#fuZh');
+  ok(!(await p.locator('#study').innerText()).includes('你週末過得怎麼樣？'), '追問模式：可以關掉中文');
+  await p.click('#fuZh');
+  await p.click('#fuRe');
+  ok(await p.evaluate(() => FU.st === 'a1') && await p.inputValue('#fuIn') === '', '追問模式：🔁 再答一次');
+  // 🎤（測試用的語音辨識）：結果接在打好的字後面，不會自動送出
+  await p.fill('#fuIn', 'Well,'); await p.evaluate(() => { window.__say = 'I went hiking'; window.__srStarts = 0 });
+  await p.click('#fuMic');
+  await p.waitForFunction(() => document.querySelector('#fuIn') && document.querySelector('#fuIn').value.includes('hiking'));
+  ok(await p.inputValue('#fuIn') === 'Well, I went hiking' && await p.evaluate(() => FU.st === 'a1' && !FU.lis && window.__srStarts === 1), '追問模式 🎤：辨識結果接在打好的字後面，送出前可以改');
+  await p.click('#fuGo');
+  ok((await p.locator('#study').innerText()).includes('Where did you go hiking?'), '追問模式 🎤：I went hiking → Where did you go hiking?');
+  await p.evaluate(() => { window.__say = '' });
+  await p.fill('#fuIn', 'Near Taipei.'); await p.click('#fuMic');
+  await p.waitForSelector('#fuMsg');
+  ok((await p.locator('#fuMsg').innerText()).includes('沒有聽到') && await p.inputValue('#fuIn') === 'Near Taipei.' && await p.evaluate(() => FU.st === 'a2'), '追問模式 🎤：沒聽到聲音不算回答，打好的字還在');
+  await p.evaluate(() => { window.__sayErr = 'network' });
+  await p.click('#fuMic');
+  await p.waitForFunction(() => document.querySelector('#fuMsg') && document.querySelector('#fuMsg').textContent.includes('網路'));
+  ok((await p.locator('#fuMsg').innerText()).includes('打字') && await p.inputValue('#fuIn') === 'Near Taipei.', '追問模式 🎤：辨識失敗時說明原因、可以改用打字，打好的字還在');
+  await p.evaluate(() => { window.__sayErr = ''; window.__say = 'late words'; window.__sayDelay = 400; window.__spoken = [] });
+  await p.click('#fuMic');
+  ok(await p.locator('#study [data-a="sayQ"]').isDisabled() && (await p.locator('#fuMic').innerText()).includes('停止'), '追問模式：正在聽的時候不能按朗讀');
+  await p.click('#fuMic');
+  await p.waitForTimeout(600);
+  ok(await p.inputValue('#fuIn') === 'Near Taipei.' && await p.evaluate(() => !FU.lis), '追問模式：按「■ 停止聽」後，晚到的辨識結果不會改到回答');
+  await p.click('#fuMic'); await p.click('#fuSkip');
+  await p.waitForTimeout(600);
+  ok(await p.evaluate(() => FU.i === 1 && FU.st === 'a1' && FU.d1 === '' && !FU.lis) && (await p.locator('#study').innerText()).includes("What's your favorite food?"), '追問模式：換下一題，上一題晚到的辨識結果不會跑進新題目');
+  await p.click('#fuMic'); await p.click('#fuX');
+  await p.waitForTimeout(600);
+  ok(await p.locator('#study').isHidden() && await p.evaluate(() => FU === null && recNow === null), '追問模式：聽到一半按 ✕ 結束，停掉麥克風、關閉畫面');
+  // 結束後馬上重開同一題、又按 🎤：上一輪晚到的辨識結果不能跑進新的一輪（新一輪的 tok、題目、步驟都和上一輪一樣）
+  await p.evaluate(() => { window.__say = 'old late words'; window.__sayDelay = 400 });
+  await p.locator('#fuCard .fut').first().click(); await p.click('#fuMic'); await p.click('#fuX');
+  await p.locator('#fuCard .fut').first().click();
+  await p.evaluate(() => { window.__say = 'new words'; window.__sayDelay = 1500 });
+  await p.click('#fuMic');
+  await p.waitForTimeout(700);
+  ok(await p.inputValue('#fuIn') === '' && await p.evaluate(() => FU.lis && FU.st === 'a1' && FU.i === 0), '追問模式：結束後馬上重開同一題，上一輪晚到的辨識結果不會跑進新的一輪（麥克風還在聽）');
+  await p.waitForFunction(() => document.querySelector('#fuIn') && document.querySelector('#fuIn').value === 'new words', null, { timeout: 3000 }).catch(() => {});
+  ok(await p.inputValue('#fuIn') === 'new words' && await p.evaluate(() => !FU.lis), '追問模式：新一輪自己的辨識結果照常放進框裡');
+  await p.click('#fuX');
+  await p.evaluate(() => { window.__say = ''; window.__sayDelay = 0 });
+  const st1 = await p.evaluate(() => ({ keys: Object.keys(store).sort().join(), talk: JSON.stringify([store.talk, store.talkLog]), ls: localStorage.getItem('phrases500v1') }));
+  ok(st1.keys === st0.keys && st1.talk === st0.talk && !/hiking|comedy|Taipei|movie with my friend/i.test(st1.ls), '追問模式：回答不存進學習紀錄和備份，開口說紀錄不受影響');
   await ctx.setOffline(false);
   // 寬度沒有超出手機畫面
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '手機畫面沒有橫向捲動');

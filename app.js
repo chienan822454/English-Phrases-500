@@ -1,11 +1,11 @@
 /* 日常英語片語 500
    依常用英文 5000 字整理的日常對話片語 App（純 JavaScript，可離線）。
    段落：1 版本與工具 2 學習紀錄 3 發音、語音辨識與評分 4 今日 5 學習卡片（看英文想中文、看中文說英文）
-         6 片語清單 7 測驗 8 日常對話 Role Play 8b 開口說 9 聽力自動播放 10 進度與設定 11 啟動與更新 */
+         6 片語清單 7 測驗 8 日常對話 Role Play 8b 開口說 8c 追問模式 9 聽力自動播放 10 進度與設定 11 啟動與更新 */
 'use strict';
 /* ---------- 1 版本與工具 ---------- */
-const APP_VERSION='1.5.1';
-const WHATSNEW='🎙️ 開口說：修正 20 題範例回答（英文更自然、中文更貼切）；提示只列意思相符的片語，另外標出補充說法和小提醒';
+const APP_VERSION='1.6.0';
+const WHATSNEW='💬 新增追問模式（對話頁）：回答一個問題後，App 會依照你說的內容再追問一句，練習把話接下去';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -523,10 +523,11 @@ const DIFF={en:'看英文念',hint:'看提示說',zh:'只看中文說'};
 function renderDlg(){
   const pg=$('#pg-dlg'),best=id=>(store.dlg[id]||{}).best;
   pg.innerHTML=`<div class="card"><h2>🎭 日常對話</h2><p class="muted">${DLG.length} 段短對話。先「🎧 聽整段」，再選一個角色 Role Play：對方的台詞 App 會念，輪到你時按 🎤 說出來。平均 80 分以上算練好。</p></div>`+
-   talkCard()+
+   talkCard()+fuCard()+
    window.CATS.map(c=>{const ds=DLG.filter(d=>d.c===c.id);return ds.length?`<div class="card"><h2>${c.icon} ${c.zh}</h2>${ds.map(d=>{const b=best(d.id);return`<button class="dl" data-id="${d.id}">${lvTag(d.lv)} <b>${esc(d.t)}</b> <span class="muted">${esc(d.te)}</span><span class="dlst">${b==null?'未練習':(b>=80?'✅ ':'')+'最佳 '+b+' 分'}</span></button>`}).join('')}</div>`:''}).join('');
   $$('#pg-dlg .dl').forEach(b=>b.onclick=()=>openDlg(b.dataset.id));
   $$('#pg-dlg .tp').forEach(b=>b.onclick=()=>{const c=b.dataset.tc;openTalk(TALK.filter(t=>t.c===c).map(t=>t.id),talkTopic(c)[2])});
+  $$('#pg-dlg .fut').forEach(b=>b.onclick=()=>openFu(+b.dataset.fi));
 }
 function openDlg(id){const d=DBYID[id];if(!d)return;openOverlay();D={d,mode:'view',me:0,i:-1,sc:[],tok:0,zh:true,res:null};drawDlg()}
 const lineVoice=who=>who===0?{voice}:{voice:voice2||voice,pitch:voice2?1:1.25};
@@ -749,11 +750,243 @@ function drawTalkEnd(){
   $('#tkDone').onclick=()=>{closeOverlay();T=null};
   $$('#study [data-ph]').forEach(b=>b.onclick=()=>{const x=BYID[+b.dataset.ph];speak(x.p);toast(`${x.p}：${x.zh}`,3000)});
 }
+/* ---------- 8c 💬 追問模式 ----------
+   回答一題（🎤 說或直接打字，送出前都能改）→ App 依照你回答裡的關鍵字，用固定規則挑一句英文追問 → 再回答一次，完成這一輪。
+   全部在這支手機上用固定規則判斷：不連網、沒有 AI、不打分數；回答不存進學習紀錄或備份（只在畫面上，關掉就沒了）。
+   題目用 🎙️ 開口說裡現有的 5 題（編號見 FU_TOPICS），題目文字從 data.js 的 TALK 拿，不另外改。
+   規則 [編號, 優先順序, 關鍵字, 英文追問, 中文]（關鍵字比對前先把縮寫展開、轉小寫）：
+   - 回答先切成小段（標點、and/but/so/because/then、句中新的 I/we/it 開頭），沒有標點的語音辨識結果也能切開；
+   - 同一小段裡，關鍵字前面有 not/never/no 的不算（I didn't go hiking），有 want/plan/going to/maybe 這類「想做但沒做」的也不算；
+   - 對到的規則取優先順序最高的：只有一條 → 用它；同時有兩條以上（兩件不同的事）→ 用這題的「哪一個」追問（m）；
+   - 只對到否定或沒做的 → 這題的「那你做了什麼」追問（ins）；都沒對到 → Can you tell me a little more?
+   - 規則第 6 欄＝本身就帶否定的說法（not feeling well、nothing much），不做否定檢查；第 7 欄＝提到兩樣以上（例如兩種食物）時改問的話。 */
+const FU_MAX=300;
+const FU_GENERIC=['Can you tell me a little more?','可以多說一點嗎？'];
+const FU_W={
+  /* watch：照顧人或寵物（watched my little brother）不算看節目 */
+  watch:"watch(?:ed|ing|es)?(?! (?:my|his|her|our|their|the|a) (?:little |baby |younger |older |big |new )?(?:brothers?|sisters?|sons?|daughters?|kids?|children|baby|babies|dogs?|cats?|nephews?|nieces?|cousins?)\\b)|saw a movie|saw a film|movies?|films?|netflix|youtube|tv|dramas?|series",
+  /* hike：要明確說去爬山（went hiking、hiked、like to hike、only「Hiking.」），只提到山或爬山影片不算 */
+  hike:"hike|hiked|hikes|(?:went|go|goes|going|gone) hiking|(?:like|likes|liked|love|loves|loved|enjoy|enjoys|enjoyed) (?:going )?hiking|mountain climbing|(?:climb|climbed|climbing) (?:a |the |some )?mountains?|^hiking(?= with| at| in| on| near| around|$)",
+  sport:"gym|work out|worked out|working out|workout|exercise|exercised|exercising|run(?! errands| into)|ran(?! errands| into)|running|jog|jogged|jogging|swim|swam|swimming|yoga|bike|biked|biking|bicycle|cycling|basketball|badminton|baseball|tennis|soccer|football|volleyball|golf|ping pong",
+  eat:"ate|eat|eats|eating|dinner|lunch|brunch|breakfast|restaurants?|hot pot|bbq|barbecue|night market|food",
+  cook:"cook|cooked|cooking|cooks|bake|baked|baking|made dinner|made lunch|made breakfast",
+  shop:"shop|shopped|shopping|mall|bought|buy|department store|costco|ikea",
+  game:"video games?|computer games?|mobile games?|phone games?|board games?|online games?|played games|play games|gaming",
+  read:"read|reading|books?|novels?|comics?|manga",
+  music:"music|songs?|sing|sang|singing|karaoke|ktv|concerts?|guitar|piano",
+  clean:"clean|cleaned|cleaning|laundry|housework|chores|did the dishes|tidy|tidied",
+  study:"study|studied|studying|homework|class|classes|lessons?|exam",
+  work:"work(?! out)|worked(?! out)|working(?! out)|overtime|office|job|shift",
+  people:"friends?|family|parents|mom|dad|mother|father|wife|husband|girlfriend|boyfriend|kids|children|son|daughter|brother|sister|grandma|grandmother|grandpa|grandparents|cousins?|classmates?|hung out|hang out|hanging out|met up|meet up",
+  outing:"(?:went|go|goes) to (?!work|school|the office|bed|sleep|class|the hospital|the doctor)[a-z]+|went out|go out|went [a-z]+ing|trips?|travel|traveled|travelled|traveling|beach|park|zoo|museum|festival|temple|visit(?:ed)?(?! (?:my|our|his|her|their) )",
+  home:"home|stayed in|stay in",
+  rest:"sleep|slept|sleeping|nap|napped|rest|rested|resting|relax|relaxed|relaxing|chill|chilled|chilling|took it easy|take it easy|lazy",
+  busy:"busy|hectic",
+  nothing:"nothing|not much|not do anything|not do much|nothing special|nothing much"
+};
+const FU_TOPICS=[
+ {id:'t-greet-2',ic:'🗓️',zh:'週末過得如何',past:true,back:['How about you? How was your weekend?','那你呢？週末過得怎麼樣？'],
+  m:['Which part did you enjoy the most?','你最喜歡哪個部分？'],ins:['Oh, what did you do instead?','喔，那你做了什麼？'],r:[
+  ['sick',13,"sick|ill|fever|flu|a cold|headache|stomachache|hospital|doctor|covid|hurt|injured",'Oh no. Are you feeling better now?','喔不，你現在好一點了嗎？',"not feel(?:ing)? (?:well|good|great)"],
+  ['cook',12,FU_W.cook,'What did you cook?','你煮了什麼？'],
+  ['game',12,FU_W.game,'What game did you play?','你玩了什麼遊戲？'],
+  ['watch',11,FU_W.watch,'What did you watch?','你看了什麼？'],
+  ['hike',11,FU_W.hike,'Where did you go hiking?','你去哪裡爬山？'],
+  ['eat',11,FU_W.eat,'What did you eat?','你吃了什麼？'],
+  ['shop',11,FU_W.shop,'What did you buy?','你買了什麼？'],
+  ['sport',11,FU_W.sport,'How did you feel afterward?','做完之後感覺怎麼樣？'],
+  ['read',11,FU_W.read,'What was it about?','內容是在講什麼？'],
+  ['clean',11,FU_W.clean,'Did you get everything done?','你都弄完了嗎？'],
+  ['study',10,FU_W.study,'How long did you study?','你讀了多久？'],
+  ['outing',9,FU_W.outing,'What was the best part?','最棒的是什麼？'],
+  ['people',8,FU_W.people,'What did you do together?','你們一起做了什麼？'],
+  ['work',8,FU_W.work,'Did you get any time to relax?','你有時間放鬆一下嗎？'],
+  ['home',7,FU_W.home,'What did you do at home?','你在家做了什麼？'],
+  ['rest',6,FU_W.rest,'That sounds relaxing. Did you do anything else?','聽起來很放鬆。你還有做別的事嗎？'],
+  ['busy',5,FU_W.busy,'What kept you so busy?','你在忙什麼？'],
+  ['rain',4,"rain|rained|raining|rainy|typhoon|storm",'Oh no. So what did you do?','喔不，那你做了什麼？'],
+  ['nothing',3,null,'Sounds like a quiet weekend. Did you get some rest?','聽起來是個安靜的週末。你有好好休息嗎？',FU_W.nothing],
+  ['bad',2,"bad|terrible|boring|bored|awful|tiring|tired|stressful|exhausting|sad",'Oh no. What happened?','喔不，發生什麼事了？',"not (?:good|great|fun|nice|so good|very good)"],
+  ['good',1,"good|great|nice|fun|awesome|amazing|wonderful|fantastic|fine|okay|ok|alright|perfect|cool|excellent",'Nice! What did you do?','不錯喔！你做了什麼？',"not bad"]]},
+ {id:'t-food-1',ic:'🍜',zh:'最喜歡的食物',intent:false,back:['How about you? What do you like to eat?','那你呢？你喜歡吃什麼？'],
+  m:['Which one do you like the most?','你最喜歡哪一個？'],ins:['So what do you like to eat?','那你喜歡吃什麼？'],r:[
+  ['family',13,"mom|mother|mum|grandma|grandmother|dad|father",'What makes it so special?','它特別在哪裡？'],
+  ['cook',12,"cook|cooking|cooked|homemade|bake|baking",'What do you like to cook?','你喜歡煮什麼？'],
+  ['sweet',11,"desserts?|cakes?|ice cream|chocolate|sweets?|bubble tea|boba|cookies|candy|pudding|donuts?",'Do you have a sweet tooth?','你很愛吃甜食嗎？'],
+  ['spicy',11,"spicy|mala|chili|chilli|hot sauce",'How spicy do you like it?','你喜歡多辣？'],
+  ['healthy',11,"vegetables?|veggies|salads?|fruits?|healthy|vegetarian|vegan",'Do you try to eat healthy?','你會盡量吃得健康嗎？'],
+  ['dish',10,"beef noodle soup|braised pork rice|fried chicken|fried rice|stinky tofu|xiao long bao|hot pot|street food|noodles?|ramen|rice|dumplings?|sushi|sashimi|pizza|burgers?|hamburgers?|steak|curry|pasta|spaghetti|sandwich(?:es)?|bento|soup|chicken|beef|pork|fish|seafood|shrimp|eggs?|bread|tacos?|bbq|barbecue|kimchi|pho|dim sum|fries",'How often do you eat it?','你多久吃一次？',null,['Which one do you like the most?','你最喜歡哪一個？']],
+  ['cuisine',9,"japanese|korean|thai|italian|chinese|taiwanese|mexican|indian|vietnamese|french|american",'Do you have a favorite restaurant for it?','你有最喜歡的餐廳嗎？'],
+  ['any',8,"anything","Is there anything you don't eat?",'有什麼東西是你不吃的嗎？',"everything|not picky|all kinds of food"]]},
+ {id:'t-travel-1',ic:'🚌',zh:'怎麼去上班上學',back:['How about you? How do you get to work?','那你呢？你怎麼去上班？'],
+  m:['How long does the whole trip take?','整趟要多久？'],ins:['So how do you usually get there?','那你通常怎麼去？'],r:[
+  ['wfh',12,"work from home|working from home|work at home|work remotely|remote",'Do you like working from home?','你喜歡在家工作嗎？'],
+  ['mrt',10,"mrt|metro|subway|train|trains|hsr|high speed rail",'Is it crowded in the morning?','早上很擠嗎？'],
+  ['bus',10,"bus|buses",'Is the bus usually on time?','公車通常準時嗎？'],
+  ['scooter',10,"scooter|motorcycle|motorbike|moped",'How long does the ride take?','騎過去要多久？'],
+  ['bike',10,"bike|bicycle|cycle|cycling|youbike|ubike",'Do you ride when it rains, too?','下雨天也騎嗎？'],
+  ['car',10,"drive|drives|driving|drove|car",'Is there a lot of traffic?','路上車多嗎？'],
+  ['walk',10,"walk|walks|walking|on foot",'How long does it take to walk there?','走過去要多久？'],
+  ['taxi',10,"taxi|taxis|uber|cab",'Do you take a taxi every day?','你每天都搭計程車嗎？'],
+  ['time',2,"minutes?|hours?|far|close|near|nearby",'How do you get there?','你怎麼去？']]},
+ {id:'t-verbs-2',ic:'🎮',zh:'週末喜歡做什麼',back:['How about you? What do you like to do on weekends?','那你呢？你週末喜歡做什麼？'],
+  m:['Which one do you enjoy the most?','你最喜歡哪一個？'],ins:['So what do you like to do?','那你喜歡做什麼？'],r:[
+  ['cook',12,FU_W.cook,'What do you like to cook?','你喜歡煮什麼？'],
+  ['game',12,FU_W.game,'What games do you play?','你玩什麼遊戲？'],
+  ['watch',11,FU_W.watch,'What do you like to watch?','你喜歡看什麼？'],
+  ['hike',11,FU_W.hike,'Where do you like to go hiking?','你喜歡去哪裡爬山？'],
+  ['eat',11,FU_W.eat,"What's your favorite place to eat?",'你最喜歡去哪裡吃？'],
+  ['shop',11,FU_W.shop,'What do you usually buy?','你通常買什麼？'],
+  ['sport',11,FU_W.sport,'How often do you do that?','你多久做一次？'],
+  ['read',11,FU_W.read,'What kind of books do you like?','你喜歡哪一類的書？'],
+  ['music',11,FU_W.music,'What kind of music do you like?','你喜歡哪一類的音樂？'],
+  ['clean',11,FU_W.clean,'Do you do that every weekend?','你每個週末都這樣做嗎？'],
+  ['study',10,FU_W.study,'How long do you study each time?','你每次讀多久？'],
+  ['outing',9,FU_W.outing,'How often do you go?','你多久去一次？'],
+  ['people',8,FU_W.people,'What do you usually do together?','你們通常一起做什麼？'],
+  ['work',8,FU_W.work,'Do you still get some time to relax?','你還是有時間放鬆嗎？'],
+  ['home',7,FU_W.home,'What do you like to do at home?','你在家喜歡做什麼？'],
+  ['rest',6,FU_W.rest,'That sounds relaxing. What else do you like to do?','聽起來很放鬆。你還喜歡做什麼？'],
+  ['busy',5,FU_W.busy,'What keeps you so busy?','你在忙什麼？'],
+  ['nothing',3,null,"That's okay. What do you do to relax?",'沒關係。你都怎麼放鬆？',FU_W.nothing]]},
+ {id:'t-verbs-1',ic:'☀️',zh:'早上做什麼',back:['How about you? What do you do in the morning?','那你呢？你早上都做什麼？'],
+  m:['Do you ever feel rushed in the morning?','你早上會覺得很趕嗎？'],ins:['So what do you usually do first?','那你通常先做什麼？'],r:[
+  ['sport',11,FU_W.sport,'How long do you exercise?','你運動多久？'],
+  ['breakfast',10,"breakfast|eat|eats|ate|eating|toast|eggs?|sandwich|grab a bite|cereal|oatmeal",'Do you eat breakfast at home or on the way?','你在家吃早餐還是在路上吃？'],
+  ['coffee',9,"coffee|tea|latte",'Do you make it yourself or buy it?','你自己泡還是用買的？'],
+  ['phone',8,"phone|email|emails|messages|news|social media|instagram|facebook",'What do you usually check first?','你通常先看什麼？'],
+  ['ready',7,"shower|brush my teeth|brush teeth|wash my face|wash up|get dressed|put on|makeup|get ready",'How long does it take you to get ready?','你準備出門要花多久？'],
+  ['late',6,"sleep in|sleep late|stay in bed",'What time do you usually get up?','你通常幾點起床？'],
+  ['wake',5,"wake up|woke up|get up|got up|alarm|early|o clock|[0-9]{1,2}|five|six|seven|eight|nine",'Is it hard for you to get up in the morning?','你早上很難起床嗎？'],
+  ['leave',4,"go to work|go to school|leave home|leave for work|leave the house|commute",'What time do you leave home?','你幾點出門？']]}
+];
+/* 否定：同一小段裡出現在關鍵字前面。想做但沒做：過去的事（週末）只有「本來想、本來打算」才問「那你做了什麼」，
+   講以後的事（going to、next weekend）只算提到、不當成做過；平常習慣的題目，「想、打算、以前」都算沒做 */
+const FU_NEG=/\b(?:not|never|no|nobody|without|skip|skipped|skipping)\b/;
+const FU_UNDONE=/\b(?:wanted|planned|hoped|was going to|were going to|supposed|almost|tried to|wish|wished)\b/;
+const FU_LATER=/\b(?:want|wanna|plan|planning|hope|hoping|going to|gonna|would|might|maybe|should|will|next|tomorrow|tonight|someday)\b/;
+const FU_WISH=/\b(?:want|wanted|wanna|plan|planned|planning|hope|hoped|wish|wished|going to|gonna|will|someday|tomorrow|next|try to|trying to|tried to|used to)\b/;
+const FU_FILL=new Set(['um','uh','uhm','umm','hmm','hm','er','erm','ah','oh','huh','mm','eh','well','so','like']);
+const FU_CONTR={"n't":' not',"'m":' am',"'re":' are',"'ve":' have',"'ll":' will',"'d":' would'};
+function fuNorm(s){
+  return String(s).slice(0,FU_MAX).toLowerCase().replace(/[’‘`´]/g,"'").replace(/\bcan't\b/g,'can not').replace(/\bwon't\b/g,'will not')
+   .replace(/(n't|'m|'re|'ve|'ll|'d)\b/g,m=>FU_CONTR[m]).replace(/[^a-z0-9.!?;,]+/g,' ').replace(/\s+/g,' ').trim();
+}
+/* 切成小段：標點、連接詞、句中新的主詞（語音辨識常常沒有標點：i did not go hiking i stayed home） */
+function fuClauses(n){
+  return n.replace(/\b(not much|not really|not bad|nothing much|nothing special)\b/g,'$1 ,').replace(/ (?=(?:i|we|it|they|he|she) )/g,' ,')
+   .split(/[.!?;,]+|\b(?:and|but|so|because|then|though|although)\b/).map(x=>x.trim()).filter(Boolean);
+}
+/* 回答 → 追問：{k 種類（rule／multi／instead／generic／empty／noEnglish）, id 規則編號, en, zh} */
+function fuPick(tid,text){
+  const tp=FU_TOPICS.find(t=>t.id===tid);if(!tp)return null;
+  const raw=String(text||'').slice(0,FU_MAX);
+  if(!/[a-z]/i.test(raw))return{k:/\S/.test(raw)?'noEnglish':'empty'};
+  const n=fuNorm(raw),ws=n.replace(/[.!?;,]/g,' ').split(' ').filter(Boolean);
+  if(!ws.length||ws.every(w=>FU_FILL.has(w)))return{k:'empty'};
+  const cl=fuClauses(n),wish=tp.intent===false?null:tp.past?FU_UNDONE:FU_WISH;
+  const hit=[];let missed=false;
+  for(const [id,pr,re,en,zh,nre,many] of tp.r){
+    const seen=new Set();
+    if(nre&&new RegExp('\\b(?:'+nre+')\\b').test(n))seen.add('*');
+    const rx=re&&new RegExp('\\b(?:'+re+')\\b','g');
+    if(rx)for(const c of cl){
+      for(const m of c.matchAll(rx)){const pre=c.slice(0,m.index);if(FU_NEG.test(pre)||(wish&&wish.test(pre)))missed=true;else if(!(tp.past&&FU_LATER.test(pre)))seen.add(m[0])}
+    }
+    if(seen.size)hit.push({id,pr,en,zh,many,seen});
+  }
+  if(!hit.length)return missed?{k:'instead',id:'instead',en:tp.ins[0],zh:tp.ins[1]}:{k:'generic',id:'generic',en:FU_GENERIC[0],zh:FU_GENERIC[1]};
+  const top=Math.max(...hit.map(h=>h.pr)),best=hit.filter(h=>h.pr===top);
+  if(best.length>1)return{k:'multi',id:'multi',en:tp.m[0],zh:tp.m[1]};
+  const h=best[0];
+  if(h.many&&h.seen.size>1)return{k:'multi',id:h.id,en:h.many[0],zh:h.many[1]};
+  return{k:'rule',id:h.id,en:h.en,zh:h.zh};
+}
+/* 畫面：FU={tl 題目, i 第幾題, st 'a1' 回答／'a2' 回答追問／'done' 完成, d1／d2 回答（打字或 🎤，送出前可改）, fu 追問, lis 正在聽, tok 這次動作的編號, msg, zh 顯示中文}
+   🎤 不會自動開始；正在聽時不朗讀；按 ■ 停止、換題、結束都會讓還沒回來的辨識結果作廢（tok） */
+let FU=null;
+const fuTopics=()=>FU_TOPICS.filter(t=>TBYID[t.id]);
+function fuCard(){
+  const ts=fuTopics();if(!ts.length)return'';
+  return`<div class="card fuc" id="fuCard"><h2>💬 追問模式</h2><p class="muted">回答一個問題，App 會依照你說的內容再追問一句，練習把話接下去（例如你說 I watched a movie.，它會問 What did you watch?）。和 🎙️ 開口說不同：不計時、不算字數，一問一答就好。</p>
+   <div class="tgrid">${ts.map((t,i)=>`<button class="fut" data-fi="${i}"><span>${t.ic} ${esc(t.zh)}</span><small class="muted">▶</small></button>`).join('')}</div>
+   <p class="muted small">ℹ️ 追問是 App 內建的固定規則（不用網路、不是 AI），只看回答裡的關鍵字挑一句，不是文法評分；聽不懂時會請你多說一點。🎤 語音轉文字由瀏覽器提供，可能要連網路，準確度依手機而不同；隨時可以改用打字。你的回答不會儲存。</p></div>`;
+}
+function openFu(i){
+  const tl=fuTopics();if(!tl[i])return;
+  openOverlay();FU={tl,i,tok:0,zh:true};fuReset();drawFu();fuSay(TBYID[tl[i].id].q);
+}
+function fuReset(){Object.assign(FU,{st:'a1',d1:'',d2:'',fu:null,lis:false,msg:''});FU.tok++}
+function fuSay(t){if(FU&&!FU.lis){stopSpeak();speakP(t)}}
+function fuStopMic(){if(FU&&FU.lis){FU.tok++;FU.lis=false;stopRec()}}
+function drawFu(){
+  const tp=FU.tl[FU.i],t=TBYID[tp.id],st=FU.st,lis=FU.lis,zh=s=>FU.zh?`<div class="zh">${esc(s)}</div>`:'';
+  const me=(s,lb)=>`<div class="bub br"><small class="who">${lb}</small><div class="en fume">${esc(s)}</div></div>`;
+  const app=(en,z,a)=>`<div class="bub bl"><small class="who">App 追問</small><div class="en"><b>${esc(en)}</b> <button class="ib" data-a="${a}" aria-label="念追問" ${lis?'disabled':''}>🔊</button></div>${zh(z)}</div>`;
+  const box=(v,go)=>`<textarea id="fuIn" maxlength="${FU_MAX}" rows="3" placeholder="按 🎤 用說的，或直接打英文" aria-label="你的回答（英文）">${esc(v)}</textarea>
+   <div class="row center">${SR?`<button class="btn" id="fuMic">${lis?'■ 停止聽':'🎤 說出來'}</button>`:''}${go}</div>
+   ${lis?'<p class="muted small">🎤 正在聽…說完會自動停（也可以先按「■ 停止聽」）。</p>':''}
+   ${FU.msg?`<p class="tkmsg" id="fuMsg">${esc(FU.msg)}</p>`:''}
+   <p class="muted small">${SR?'辨識出來的字會放進上面的框，送出前可以改；辨識不出來時直接打字也可以。':'這個瀏覽器不支援語音辨識：請直接打字回答。'}</p>`;
+  let body='';
+  if(st==='a1')body=`<h2>你的回答</h2>${box(FU.d1,'<button class="btn pri" id="fuGo">送出，看追問 ▶</button>')}`;
+  else if(st==='a2')body=`<div class="lines">${me(FU.d1,'你')}${app(FU.fu.en,FU.fu.zh,'sayF')}</div><button class="btn sm" id="fuEdit">↩ 改剛才的回答</button>
+   <h2 class="tkh">回答追問</h2>${box(FU.d2,'<button class="btn pri" id="fuFin">✓ 這一輪完成</button>')}`;
+  else body=`<h2>👏 這一輪完成！</h2><div class="lines">${me(FU.d1,'你')}${app(FU.fu.en,FU.fu.zh,'sayF')}${me(FU.d2,'你')}</div>
+   <div class="tktip"><p class="small">💬 真的聊天時，答完可以把問題丟回去：</p><p><b>${esc(tp.back[0])}</b> <button class="ib" data-a="sayB" aria-label="念這句">🔊</button></p>${zh(tp.back[1])}</div>
+   <p class="muted small">這裡不打分數、沒有標準答案；想看參考說法，可以到 🎙️ 開口說 看這題的範例回答。</p>
+   <div class="row center"><button class="btn" id="fuRe">🔁 再答一次</button><button class="btn pri" id="fuNext">下一題 ▶</button></div>`;
+  $('#study').innerHTML=`<div class="in">
+   <div class="qhead"><button class="btn sm" id="fuX">✕ 結束</button><span class="muted">💬 追問模式・第 ${FU.i+1} / ${FU.tl.length} 題</span></div>
+   <div class="card"><div class="muted small">${tp.ic} ${esc(tp.zh)}</div><div class="qtext tkq">${esc(t.q)} <button class="ib" data-a="sayQ" aria-label="念題目" ${lis?'disabled':''}>🔊</button></div>${FU.zh?`<div class="muted">${esc(t.qz)}</div>`:''}
+    <div class="row small"><label><input type="checkbox" id="fuZh" ${FU.zh?'checked':''}> 顯示中文</label>${st!=='done'?'<button class="btn sm" id="fuSkip">換下一題 ▶</button>':''}</div></div>
+   <div class="card">${body}</div></div>`;
+  const on=(id,f)=>{const b=$('#'+id);if(b)b.onclick=f};
+  on('fuX',()=>{FU=null;closeOverlay()});
+  on('fuMic',fuMic);on('fuGo',fuGo);on('fuFin',fuFin);on('fuNext',fuNext);on('fuSkip',fuNext);
+  on('fuEdit',()=>{if(FU.st!=='a2')return;fuStopMic();FU.st='a1';FU.fu=null;FU.d2='';FU.msg='';drawFu()});
+  on('fuRe',()=>{fuReset();drawFu()});
+  $('#fuZh').onchange=e=>{FU.zh=e.target.checked;drawFu()};
+  const ta=$('#fuIn');if(ta)ta.oninput=()=>{FU[FU.st==='a1'?'d1':'d2']=ta.value};
+  $$('#study [data-a="sayQ"]').forEach(b=>b.onclick=()=>fuSay(t.q));
+  $$('#study [data-a="sayF"]').forEach(b=>b.onclick=()=>fuSay(FU.fu.en));
+  $$('#study [data-a="sayB"]').forEach(b=>b.onclick=()=>fuSay(tp.back[0]));
+}
+/* 🎤：辨識結果接在框裡現有的字後面（打過的字不會不見）；空的、聽不到或出錯都不算回答 */
+function fuMic(){
+  if(!FU||FU.st==='done')return;
+  if(FU.lis){fuStopMic();drawFu();return}
+  /* f＝這一輪的物件：結束後馬上重開同一題時，新一輪的 tok／題目／步驟可能和舊的一樣，所以也要比對是不是同一個物件 */
+  const f=FU,tok=++f.tok,st=f.st,i=f.i,k=st==='a1'?'d1':'d2',mine=()=>FU===f&&tok===f.tok&&f.st===st&&f.i===i;
+  FU.lis=true;FU.msg='';drawFu();
+  recognize().then(alts=>{
+    if(!mine())return;
+    FU.lis=false;const s=String(alts[0]||'').trim();
+    if(s)FU[k]=(FU[k].trim()?FU[k].trim()+' ':'')+s;else FU.msg='沒有聽到你說話：請再按 🎤，或直接打字。';
+    FU[k]=FU[k].slice(0,FU_MAX);drawFu();
+  }).catch(e=>{if(!mine())return;FU.lis=false;FU.msg=recErr(e)+'（也可以直接打字回答）';drawFu()});
+}
+const fuEmpty=r=>r.k==='empty'?'還沒有回答：請按 🎤 說，或打一句英文。':r.k==='noEnglish'?'請用英文回答（追問只看英文）。':'';
+function fuGo(){
+  if(!FU||FU.st!=='a1')return;
+  const ta=$('#fuIn');if(ta)FU.d1=ta.value;
+  const r=fuPick(FU.tl[FU.i].id,FU.d1);
+  if(fuEmpty(r)){FU.msg=fuEmpty(r);drawFu();return}
+  fuStopMic();Object.assign(FU,{st:'a2',fu:r,d1:FU.d1.trim().slice(0,FU_MAX),d2:'',msg:''});drawFu();fuSay(r.en);
+}
+function fuFin(){
+  if(!FU||FU.st!=='a2')return;
+  const ta=$('#fuIn');if(ta)FU.d2=ta.value;
+  const r=fuPick(FU.tl[FU.i].id,FU.d2);
+  if(fuEmpty(r)){FU.msg=fuEmpty(r);drawFu();return}
+  fuStopMic();Object.assign(FU,{st:'done',d2:FU.d2.trim().slice(0,FU_MAX),msg:''});addPractice(1);drawFu();
+}
+function fuNext(){if(!FU)return;fuStopMic();stopSpeak();FU.i=(FU.i+1)%FU.tl.length;fuReset();drawFu();fuSay(TBYID[FU.tl[FU.i].id].q)}
 /* ---------- 9 聽力自動播放 ----------
    每個片語：英文 → 中文（手機有中文語音時）→ 例句，可以設定念 1 或 2 次。播放時讓螢幕保持開著（支援的手機會自動做）。 */
 let L=null,wakeLock=null;
 async function lockScreen(on){try{if(on&&!wakeLock&&'wakeLock' in navigator){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}else if(!on&&wakeLock){const w=wakeLock;wakeLock=null;await w.release()}}catch(e){wakeLock=null}}
-function stopAll(){stopSpeak();stopRec();if(D)D.tok++;if(L)L.tok++;if(T){T.tok++;clearInterval(T.timer)}lockScreen(false)}
+function stopAll(){stopSpeak();stopRec();if(D)D.tok++;if(L)L.tok++;if(T){T.tok++;clearInterval(T.timer)}if(FU){FU.tok++;FU.lis=false}lockScreen(false)}
 function startListen(ids,title){
   if(!ids.length)return toast('沒有可以播放的片語');
   openOverlay();L={ids:ids.slice(),i:0,tok:0,paused:false,done:false,title};drawListen();playListen();
