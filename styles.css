@@ -83,3 +83,8 @@ label{display:inline-flex;align-items:center;gap:4px;font-size:.92rem}
 .turn .prompt{font-size:1.1rem;font-weight:600;margin:4px 0}
 .nexts{display:grid;gap:8px}
 .btn.quiet{margin-top:10px;color:var(--mut)}
+
+/* V1.3.0 */
+.warnbox{border-color:var(--l5)}
+.wk{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
+.wk .wkn{margin-left:auto;color:var(--bad);font-size:.85rem;font-weight:700}

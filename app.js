@@ -4,8 +4,8 @@
          6 片語清單 7 測驗 8 日常對話 Role Play 9 聽力自動播放 10 進度與設定 11 啟動與更新 */
 'use strict';
 /* ---------- 1 版本與工具 ---------- */
-const APP_VERSION='1.2.2';
-const WHATSNEW='🔄 修正：按「立即更新」一定換成新版；🎤 評分更公平（人名地名不算、單複數和同音字都算對）、🎭 說對自動下一句、🤫 不方便說話時可改看英文、做完會建議下一步';
+const APP_VERSION='1.3.0';
+const WHATSNEW='🎤 說錯可以先再試一次（自動給提示）、🔁 常忘的片語、🎧 跟讀模式、🎭 練完直接下一段、💾 備份提醒';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -30,7 +30,7 @@ const KEY='phrases500v1';
 const IV=[0,1,2,4,7,15,30,60,120];  /* 級數 0–8 的複習間隔（天） */
 const KNOWN_STAGE=5;                /* 級數 5 以上＝已會 */
 let store=load();
-function blank(){return{v:1,s:{},fav:[],days:{},quiz:[],dlg:{},lastVer:'',set:{lv:1,newN:10,rate:0.9,fs:17,theme:'auto',speakReview:true,dlgDiff:'en',dlgAuto:true,lsZh:true,lsEx:true,lsRep:1}}}
+function blank(){return{v:1,s:{},fav:[],days:{},quiz:[],dlg:{},lastVer:'',lastBackup:'',set:{lv:1,newN:10,rate:0.9,fs:17,theme:'auto',speakReview:true,dlgDiff:'en',dlgAuto:true,lsZh:true,lsEx:true,lsRep:1,lsGap:false}}}
 function load(){try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.v===1){const b=blank();o.set=Object.assign(b.set,o.set||{});return Object.assign(b,o)}}catch(e){}return blank()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){toast('⚠️ 無法儲存學習紀錄')}}
 const rec=id=>store.s[id];
@@ -44,6 +44,9 @@ function grade(id,ok){
 }
 function markKnown(id,on){if(on){store.s[id]=Object.assign(rec(id)||{n:0,ok:0,ng:0},{st:KNOWN_STAGE+1,due:addDays(today(),IV[KNOWN_STAGE+1])})}else delete store.s[id];save()}
 function toggleFav(id){const i=store.fav.indexOf(id);i<0?store.fav.push(id):store.fav.splice(i,1);save()}
+const daysSince=d=>Math.round((new Date(today()+'T12:00:00')-new Date(d+'T12:00:00'))/864e5);
+/* 常忘的片語：答錯過的，先排答錯次數多的、再排級數低的 */
+function weakList(n){return P.filter(x=>{const r=rec(x.id);return r&&r.ng>0}).sort((a,b)=>(rec(b.id).ng-rec(a.id).ng)||(rec(a.id).st-rec(b.id).st)).slice(0,n)}
 function addPractice(n){store.days[today()]=(store.days[today()]||0)+n;save()}
 function streak(){let n=0,d=today();if(!store.days[d])d=addDays(d,-1);while(store.days[d]){n++;d=addDays(d,-1)}return n}
 /* ---------- 3 發音、語音辨識與評分 ---------- */
@@ -167,12 +170,14 @@ function renderToday(){
    ${LV.map(l=>{const s=lvStats(l.n);return`<div class="lvrow">${lvTag(l.n)}<div class="bar"><i style="width:${s.learn/s.all*100}%"></i></div><span class="muted">${s.learn}/${s.all}</span></div>`}).join('')}
   </div>
   ${tot.learn?lvCard:''}
+  ${tot.learn>=30&&(!store.lastBackup||daysSince(store.lastBackup)>=14)?`<div class="card warnbox"><h2>💾 記得備份</h2><p class="muted">學習紀錄只存在這支手機的瀏覽器。上次匯出備份：${store.lastBackup?daysSince(store.lastBackup)+' 天前':'還沒匯出過'}。換手機或清除瀏覽器資料前，一定要先匯出。</p><button class="btn" id="goBackup">去備份 ▶</button></div>`:''}
   <div class="card"><h2>🔥 連續學習 ${streak()} 天</h2><p class="muted">每天 ${store.set.newN} 個新片語，約 ${Math.ceil(P.length/store.set.newN)} 天學完 ${P.length} 個；複習會依記憶情況自動排程（最長 120 天）。</p></div>`;
   $$('#lvPick .chip').forEach(b=>b.onclick=()=>{store.set.lv=+b.dataset.lv;save();renderToday()});
   $('#goStudy').onclick=()=>startStudy([...due.map(x=>x.id),...nq.map(x=>x.id)],nq.map(x=>x.id));
   $('#goSpeak').onclick=()=>startStudy(speakIds(20),[],{speak:true});
   $('#goListen').onclick=()=>startListen(todayListenIds(),'今天的片語');
   const dg=$('#goDlg');if(dg)dg.onclick=()=>openDlg(dg.dataset.id);
+  const gb=$('#goBackup');if(gb)gb.onclick=()=>{go('stats');const c=$('#bkCard');if(c)c.scrollIntoView({block:'start'})};
 }
 /* 口說練習：先練到期的，再練最不熟的（級數低、答錯多） */
 function speakIds(n){
@@ -210,14 +215,14 @@ function drawCard(){
   const el=$('#study');
   if(!S.q.length){
     /* 做完了：建議下一步（口說練習、對話、聽力播放） */
-    const learned=P.some(x=>rec(x.id)),nd=nextDlg(),wasSpeak=S.speak===true;
+    const learned=P.some(x=>rec(x.id)),nd=nextDlg(),wasSpeak=S.speak===true,weak=weakList(20);
     el.innerHTML=`<div class="in"><div class="card center"><h2>🎉 完成！</h2><p>這次練了 ${S.done} 張卡片，記住 ${S.ok} 個。</p>
      <p class="muted">接下來可以：</p>
-     <div class="nexts">${!wasSpeak&&learned?'<button class="btn big" id="nxSpeak">🎤 口說練習</button>':''}${nd?`<button class="btn big" id="nxDlg">🎭 對話：${esc(nd.t)}</button>`:''}<button class="btn big" id="nxListen">🎧 聽力播放</button></div>
+     <div class="nexts">${weak.length>=3?`<button class="btn big" id="nxWeak">🔁 練常忘的片語（${weak.length}）</button>`:''}${!wasSpeak&&learned?'<button class="btn big" id="nxSpeak">🎤 口說練習</button>':''}${nd?`<button class="btn big" id="nxDlg">🎭 對話：${esc(nd.t)}</button>`:''}<button class="btn big" id="nxListen">🎧 聽力播放</button></div>
      <p></p><button class="btn pri big" id="stEnd">回到今日</button></div></div>`;
     $('#stEnd').onclick=endStudy;
     const on=(id,f)=>{const b=$('#'+id);if(b)b.onclick=f};
-    on('nxSpeak',()=>startStudy(speakIds(20),[],{speak:true}));on('nxDlg',()=>openDlg(nd.id));on('nxListen',()=>startListen(todayListenIds(),'今天的片語'));
+    on('nxSpeak',()=>startStudy(speakIds(20),[],{speak:true}));on('nxWeak',()=>startStudy(weak.map(x=>x.id),[],{speak:true}));on('nxDlg',()=>openDlg(nd.id));on('nxListen',()=>startListen(todayListenIds(),'今天的片語'));
     return}
   const x=BYID[S.q[0]],isNew=S.nw.has(x.id),sp=speakMode(x.id);
   const head=`<div>${lvTag(x.lv)} <span class="muted">${CAT[x.c].icon} ${CAT[x.c].zh}${isNew?'・🆕 新片語':sp?'・🎤 看中文說英文':'・🔁 複習'}</span></div>`;
@@ -226,7 +231,7 @@ function drawCard(){
     front=`${head}<div class="zh big">${esc(x.zh)}</div><div class="muted">例：${esc(x.exz)}</div>
      <div class="hintline">${S.hint?esc(hintOf(x.p)):'&nbsp;'}</div>
      <div class="row center">${SR?'<button class="btn pri" data-a="sayen">🎤 說出英文</button>':''}<button class="btn sm" data-a="hint">💡 提示</button></div>
-     <div class="say" id="say">${SR?'':'這個瀏覽器不支援語音辨識：先在心裡說出英文，再按「看答案」。'}</div>
+     <div class="say" id="say">${SR?(S.tryMsg||''):'這個瀏覽器不支援語音辨識：先在心裡說出英文，再按「看答案」。'}</div>
      <button class="btn sm quiet" data-a="quiet">🤫 現在不方便說話（這次改看英文）</button>`;
   }else{
     front=`${head}<div class="en">${esc(x.p)}</div>
@@ -251,15 +256,18 @@ function drawCard(){
     if(a==='say')speak(x.p);else if(a==='slow')speak(x.p,1);else if(a==='ex')speak(x.ex);else if(a==='exs')speak(x.ex,1);
     else if(a==='mic')listen(x.ex,$('#say'));
     else if(a==='hint'){S.hint=true;drawCard()}
-    else if(a==='quiet'){stopRec();S.speak=false;S.hint=false;drawCard();toast('這次先看英文想中文；下次複習還是會看中文說英文')}
+    else if(a==='quiet'){stopRec();S.speak=false;S.hint=false;S.tryMsg='';S.res=null;drawCard();toast('這次先看英文想中文；下次複習還是會看中文說英文')}
     else if(a==='sayen'){const box=$('#say');box.textContent='🎤 請用英文說出來…';
-      recognize().then(alts=>{if(!S||S.q[0]!==x.id)return;S.res=scoreSpeech(x.p,alts);S.flip=true;drawCard();speak(x.p)}).catch(e=>{box.textContent=recErr(e)})}});
+      recognize().then(alts=>{if(!S||S.q[0]!==x.id)return;const r=scoreSpeech(x.p,alts);S.res=r;
+        /* 80 分以上翻到答案；沒說對先不給答案：顯示聽到什麼、自動給提示，讓你再試一次 */
+        if(r.score>=80){S.flip=true;S.tryMsg='';drawCard();speak(x.p)}
+        else{S.hint=true;S.tryMsg=`💪 ${r.score} 分　聽到：${esc(r.heard||'（沒聽到）')}<br><small class="muted">看提示再說一次，或按「看答案」。</small>`;drawCard()}}).catch(e=>{box.textContent=recErr(e)})}});
   if(!S.flip){$('#stFlip').onclick=()=>{S.flip=true;drawCard();speak(x.p)};if(isNew)speak(x.p)}
   else{$('#stOk').onclick=()=>answer(true);$('#stNo').onclick=()=>answer(false)}
 }
 function answer(ok){
   stopRec();
-  const id=S.q.shift();S.flip=false;S.res=null;S.hint=false;S.done++;
+  const id=S.q.shift();S.flip=false;S.res=null;S.hint=false;S.tryMsg='';S.done++;
   if(ok){S.ok++;grade(id,true)}
   else{grade(id,false);S.again[id]=(S.again[id]||0)+1;if(S.again[id]<=2)S.q.splice(Math.min(S.q.length,3),0,id)}
   drawCard();
@@ -415,7 +423,7 @@ function drawDlg(){
       <div class="row center">${SR?`<button class="btn pri" id="dMic">🎤 ${D.res?'再說一次':'說出來'}</button>`:''}<button class="btn" id="dNext">${D.res||!SR?'下一句 ▶':'跳過'}</button></div>
       ${SR?'':'<p class="muted">這個瀏覽器不支援語音辨識：自己念出來，再按「下一句」。</p>'}</div>`;
   }
-  const end=D.mode==='done'?(()=>{const v=D.sc.filter(x=>x!=null),avg=v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null;return`<div class="card center" id="dEnd"><h2>${avg==null?'練完了！':`🎉 完成！平均 ${avg} 分`}</h2><p class="muted">${avg==null?'':avg>=80?'說得很好！可以換角色再練一次。':'再練一次，或先「🎧 聽整段」跟著念。'}</p><div class="row center"><button class="btn pri" id="dAgain">🔁 再練一次</button><button class="btn" id="dSwap">🔄 換角色</button><button class="btn" id="dBack">回列表</button></div></div>`})():'';
+  const end=D.mode==='done'?(()=>{const v=D.sc.filter(x=>x!=null),avg=v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null;return`<div class="card center" id="dEnd"><h2>${avg==null?'練完了！':`🎉 完成！平均 ${avg} 分`}</h2><p class="muted">${avg==null?'':avg>=80?'說得很好！可以換角色再練一次。':'再練一次，或先「🎧 聽整段」跟著念。'}</p>${(()=>{const nd=avg!=null&&avg>=80?nextDlg():null;return nd&&nd.id!==d.id?`<p><button class="btn pri big" id="dNextDlg" data-id="${nd.id}">▶ 下一段：${esc(nd.t)}</button></p>`:''})()}<div class="row center"><button class="btn ${avg!=null&&avg>=80?'':'pri'}" id="dAgain">🔁 再練一次</button><button class="btn" id="dSwap">🔄 換角色</button><button class="btn" id="dBack">回列表</button></div></div>`})():'';
   el.innerHTML=`<div class="in">
    <div class="qhead"><button class="btn sm" id="dX">✕ 返回</button><span class="muted">${lvTag(d.lv)} ${CAT[d.c].icon} ${esc(CAT[d.c].zh)}</span></div>
    <div class="card"><h2>${esc(d.t)} <small class="muted">${esc(d.te)}</small></h2>
@@ -431,7 +439,7 @@ function drawDlg(){
   on('dListen',playDlg);on('dRole0',()=>startRole(0));on('dRole1',()=>startRole(1));
   on('dStop',()=>{D.tok++;stopSpeak();stopRec();D.mode='view';D.i=-1;D.res=null;drawDlg()});
   on('dMic',dlgMic);on('dNext',dlgNext);
-  on('dAgain',()=>startRole(D.me));on('dSwap',()=>startRole(1-D.me));on('dBack',()=>{D=null;closeOverlay();go('dlg')});
+  on('dAgain',()=>startRole(D.me));on('dNextDlg',()=>openDlg($('#dNextDlg').dataset.id));on('dSwap',()=>startRole(1-D.me));on('dBack',()=>{D=null;closeOverlay();go('dlg')});
   $('#dDiff').onchange=e=>{store.set.dlgDiff=e.target.value;save();drawDlg()};
   $('#dZh').onchange=e=>{D.zh=e.target.checked;drawDlg()};
   $('#dAuto').onchange=e=>{store.set.dlgAuto=e.target.checked;save()};
@@ -484,7 +492,7 @@ function drawListen(){
    <div class="qhead"><button class="btn sm" id="lsX">⏹ 結束</button><span class="muted">🎧 ${esc(L.title)}・${L.i+1} / ${L.ids.length}</span></div>
    <div class="fc"><div>${lvTag(x.lv)} <span class="muted">${CAT[x.c].icon} ${CAT[x.c].zh}</span></div><div class="en">${esc(x.p)}</div><div class="zh">${esc(x.zh)}</div><div class="ex" style="text-align:left">${esc(x.ex)}<br><small>${esc(x.exz)}</small></div></div>
    <div class="grid3"><button class="btn big" id="lsPrev" aria-label="上一個">⏮</button><button class="btn pri big" id="lsPause">${L.paused?'▶ 繼續':'⏸ 暫停'}</button><button class="btn big" id="lsNext" aria-label="下一個">⏭</button></div>
-   <div class="card"><div class="row"><label><input type="checkbox" id="lsZh" ${store.set.lsZh?'checked':''} ${zhVoice?'':'disabled'}> 念中文</label><label><input type="checkbox" id="lsEx" ${store.set.lsEx?'checked':''}> 念例句</label><label>每個念 <select id="lsRep">${[1,2].map(n=>`<option value="${n}" ${store.set.lsRep===n?'selected':''}>${n} 次</option>`).join('')}</select></label></div>
+   <div class="card"><div class="row"><label><input type="checkbox" id="lsZh" ${store.set.lsZh?'checked':''} ${zhVoice?'':'disabled'}> 念中文</label><label><input type="checkbox" id="lsEx" ${store.set.lsEx?'checked':''}> 念例句</label><label><input type="checkbox" id="lsGap" ${store.set.lsGap?'checked':''}> 🗣 留時間跟著說</label><label>每個念 <select id="lsRep">${[1,2].map(n=>`<option value="${n}" ${store.set.lsRep===n?'selected':''}>${n} 次</option>`).join('')}</select></label></div>
    <p class="muted">播放時請讓螢幕保持開著${zhVoice?'':'；這支手機沒有中文語音，只念英文'}。</p></div></div>`;
   $('#lsX').onclick=()=>{L=null;closeOverlay()};
   const jump=n=>{L.tok++;stopSpeak();L.i=Math.max(0,Math.min(L.ids.length-1,L.i+n));drawListen();if(!L.paused)playListen()};
@@ -493,15 +501,18 @@ function drawListen(){
   $('#lsZh').onchange=e=>{store.set.lsZh=e.target.checked;save()};
   $('#lsEx').onchange=e=>{store.set.lsEx=e.target.checked;save()};
   $('#lsRep').onchange=e=>{store.set.lsRep=+e.target.value;save()};
+  $('#lsGap').onchange=e=>{store.set.lsGap=e.target.checked;save()};
 }
+/* 跟讀模式：每念完一句英文，停一段時間讓你跟著說（句子越長停越久） */
+const gapFor=t=>store.set.lsGap?900+String(t).split(/\s+/).length*450:0;
 async function playListen(){
   const tok=++L.tok;lockScreen(true);
   while(L&&tok===L.tok&&L.i<L.ids.length){
     const x=BYID[L.ids[L.i]];drawListen();
     for(let k=0;k<store.set.lsRep;k++){
-      await speakP(x.p);if(!L||tok!==L.tok)return;await sleep(700);
+      await speakP(x.p);if(!L||tok!==L.tok)return;await sleep(700+gapFor(x.p));
       if(store.set.lsZh&&zhVoice){await speakP(zhSay(x),{lang:'zh'});if(!L||tok!==L.tok)return;await sleep(500)}
-      if(store.set.lsEx){await speakP(x.ex);if(!L||tok!==L.tok)return;await sleep(500)}
+      if(store.set.lsEx){await speakP(x.ex);if(!L||tok!==L.tok)return;await sleep(500+gapFor(x.ex))}
     }
     await sleep(800);if(!L||tok!==L.tok)return;
     if(L.i<L.ids.length-1)L.i++;else{L.done=true;lockScreen(false);addPractice(1);drawListen();return}
@@ -517,6 +528,7 @@ function renderStats(){
    <div class="card"><h2>各級別（學過／已會）</h2>${LV.map(l=>{const s=lvStats(l.n);return`<div class="lvrow">${lvTag(l.n)}<div class="bar"><i style="width:${s.known/s.all*100}%"></i></div><span class="muted">${s.learn}／${s.known}／${s.all}</span></div>`}).join('')}
    <p class="muted">已會＝連續答對、複習間隔到 15 天以上。</p></div>
    <div class="card"><h2>各情境</h2>${window.CATS.map(c=>{const a=P.filter(x=>x.c===c.id),n=a.filter(x=>rec(x.id)).length;return`<div class="lvrow"><span>${c.icon} ${c.zh}</span><div class="bar"><i style="width:${n/a.length*100}%"></i></div><span class="muted">${n}/${a.length}</span></div>`}).join('')}</div>
+   <div class="card"><h2>🔁 常忘的片語</h2>${(()=>{const w=weakList(10);return w.length?`<p class="muted">答錯過最多次的 ${w.length} 個，多練幾次就會記住。</p>${w.map(x=>`<div class="wk">${lvTag(x.lv)} <b>${esc(x.p)}</b> <span class="muted">${esc(x.zh)}</span><span class="wkn">✗ ${rec(x.id).ng}</span></div>`).join('')}<div class="row" style="margin-top:8px"><button class="btn pri" id="wkSpeak">🎤 口說練這些</button><button class="btn" id="wkListen">🎧 聽這些</button></div>`:'<p class="muted">目前沒有常忘的片語 👍</p>'})()}</div>
    <div class="card"><h2>🎭 對話練習</h2>${(()=>{const ds=DLG.filter(d=>store.dlg[d.id]),good=ds.filter(d=>store.dlg[d.id].best>=80).length;return`<div class="kpis"><div><b>${ds.length}</b><span>練過</span></div><div><b>${good}</b><span>80 分以上</span></div><div><b>${DLG.length}</b><span>全部</span></div></div>`})()}</div>
    <div class="card"><h2>最近 7 天</h2><div style="display:flex;gap:6px;align-items:flex-end;height:90px">${days.map(d=>`<div style="flex:1;text-align:center"><div style="background:var(--pri);height:${d[1]/mx*64}px;border-radius:4px 4px 0 0"></div><small class="muted">${d[0]}<br>${d[1]}</small></div>`).join('')}</div></div>
    <div class="card"><h2>⚙️ 設定</h2>
@@ -525,15 +537,18 @@ function renderStats(){
     <div class="row"><span>朗讀速度</span><select id="sRate">${[[0.75,'慢'],[0.9,'標準'],[1,'正常語速']].map(([v,t])=>`<option value="${v}" ${store.set.rate===v?'selected':''}>${t}</option>`).join('')}</select></div><p></p>
     <div class="row"><span>字體大小</span><select id="sFs">${[[15,'小'],[17,'中'],[19,'大'],[21,'特大']].map(([v,t])=>`<option value="${v}" ${store.set.fs===v?'selected':''}>${t}</option>`).join('')}</select></div><p></p>
     <div class="row"><span>外觀</span><select id="sTh">${[['auto','跟手機一樣'],['light','淺色'],['dark','深色']].map(([v,t])=>`<option value="${v}" ${store.set.theme===v?'selected':''}>${t}</option>`).join('')}</select></div></div>
-   <div class="card"><h2>💾 備份與還原</h2><p class="muted">學習紀錄只存在這支手機的瀏覽器，不會上傳。換手機前請先匯出備份。</p>
+   <div class="card" id="bkCard"><h2>💾 備份與還原</h2><p class="muted">學習紀錄只存在這支手機的瀏覽器，不會上傳。換手機前請先匯出備份。</p>
+    <p id="bkLast">${store.lastBackup?`上次匯出：${store.lastBackup}（${daysSince(store.lastBackup)} 天前）`:'還沒匯出過備份。'}</p>
     <div class="row"><button class="btn" id="bExp">💾 匯出備份</button><label class="btn">📂 匯入備份<input type="file" id="bImp" accept=".json,application/json" hidden></label><button class="btn" id="bReset">🗑 清除紀錄</button></div></div>
    <div class="card"><h2>ℹ️ 關於</h2><p class="muted">日常英語片語 500 V${APP_VERSION}<br>${P.length} 個日常對話片語，分 ${LV.map(l=>l.zh).join('、')}五級、${window.CATS.length} 種情境，另有 ${DLG.length} 段日常對話；${P.filter(x=>!x.o.length).length} 個只用常用英文 5000 字裡的字，其餘的字在片語卡上用虛線標出並附中文。</p></div>`;
+  const ws=$('#wkSpeak');if(ws)ws.onclick=()=>startStudy(weakList(10).map(x=>x.id),[],{speak:true});
+  const wl=$('#wkListen');if(wl)wl.onclick=()=>startListen(weakList(10).map(x=>x.id),'常忘的片語');
   $('#sSpk').onchange=e=>{store.set.speakReview=e.target.value==='1';save()};
   $('#sNew').onchange=e=>{store.set.newN=+e.target.value;save()};
   $('#sRate').onchange=e=>{store.set.rate=+e.target.value;save();speak('Nice to meet you.')};
   $('#sFs').onchange=e=>{store.set.fs=+e.target.value;save();applySet()};
   $('#sTh').onchange=e=>{store.set.theme=e.target.value;save();applySet()};
-  $('#bExp').onclick=()=>{const b=new Blob([JSON.stringify({app:'phrases500',ver:APP_VERSION,at:new Date().toISOString(),data:store})],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`phrases500_backup_${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('已匯出備份')};
+  $('#bExp').onclick=()=>{const b=new Blob([JSON.stringify({app:'phrases500',ver:APP_VERSION,at:new Date().toISOString(),data:store})],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`phrases500_backup_${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);store.lastBackup=today();save();$('#bkLast').textContent=`上次匯出：${store.lastBackup}（0 天前）`;toast('已匯出備份；建議存到 OneDrive')};
   $('#bImp').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const o=JSON.parse(t);if(o.app!=='phrases500'||!o.data||o.data.v!==1)throw 0;if(!confirm('用備份檔取代目前的學習紀錄？'))return;store=Object.assign(blank(),o.data);store.set=Object.assign(blank().set,o.data.set||{});save();applySet();render();toast('✓ 已還原備份')}).catch(()=>toast('⚠️ 這不是本 App 的備份檔'))};
   $('#bReset').onclick=()=>{if(confirm('確定清除全部學習紀錄？建議先匯出備份。')){store=blank();save();applySet();render();toast('已清除')}};
 }

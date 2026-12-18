@@ -30,6 +30,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   let guard = 0; while (await p.locator('#stFlip').count() && guard++ < 20) { await p.click('#stFlip'); await p.click('#stOk'); }
   ok((await p.locator('#study').innerText()).includes('完成'), '學完一輪');
   ok((await p.locator('#study').innerText()).includes('口說練習') && await p.locator('#nxDlg').count() === 1, '做完會建議下一步（口說練習、對話、聽力播放）');
+  ok(await p.locator('#nxWeak').count() === 1, '做完會建議練常忘的片語（答錯過的）');
   await p.click('#stEnd');
   const st = await p.evaluate(() => JSON.parse(localStorage.getItem('phrases500v1')));
   ok(Object.keys(st.s).length === 10, `學習紀錄 10 個（${Object.keys(st.s).length}）`);
@@ -68,6 +69,10 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   ok((await p.locator('#study').innerText()).includes('看中文說英文'), '口說練習：先看中文');
   await p.click('#fc [data-a="hint"]');
   ok((await p.locator('.hintline').innerText()).includes('_'), '口說練習：💡 提示只給第一個字母');
+  await p.evaluate(() => { window.__say = 'banana' });
+  await p.click('#fc [data-a="sayen"]');
+  await p.waitForFunction(() => document.querySelector('#say') && document.querySelector('#say').textContent.includes('聽到'));
+  ok(await p.locator('#stOk').count() === 0 && (await p.locator('#say').innerText()).includes('再說一次'), '口說練習：沒說對先不給答案，可以看提示再說一次');
   let spoke = 0, perfect = 0, quiet = false;
   for (let k = 0; k < 40 && await p.locator('#stEnd').count() === 0; k++) {
     if (k === 3 && await p.locator('#fc [data-a="quiet"]').count()) {
@@ -119,6 +124,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   ok(wrongStays === true, 'Role Play：說錯不會自動跳下一句');
   ok((await p.locator('#dEnd').innerText()).includes('平均 100 分'), '對話 Role Play：每句都說對，平均 100 分');
   ok(await p.evaluate(() => store.dlg['greet-1'].best === 100), '對話成績有記錄');
+  ok(await p.locator('#dNextDlg').count() === 1, '對話練好後可以直接「▶ 下一段」');
   await p.click('#dBack');
   ok((await p.locator('#pg-dlg .dl[data-id="greet-1"]').innerText()).includes('最佳 100 分'), '對話列表顯示最佳分數');
   // 🎧 聽力自動播放
@@ -127,6 +133,9 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   ok((await p.locator('#study').innerText()).includes('1 / '), '聽力播放：從第 1 個開始');
   await p.waitForFunction(() => /・2 \//.test(document.querySelector('#study').innerText), null, { timeout: 15000 });
   ok(true, '聽力播放：自動換到下一個');
+  await p.click('#lsGap');
+  ok(await p.evaluate(() => store.set.lsGap === true), '聽力播放：🗣 跟讀模式可以打開');
+  await p.click('#lsGap');
   await p.click('#lsPause');
   ok((await p.locator('#lsPause').innerText()).includes('繼續'), '聽力播放：可以暫停');
   await p.click('#lsNext');
@@ -141,10 +150,20 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   const cz = await p.evaluate(() => { let n = 0; const bad = []; P.forEach(x => { const c = clozeOf(x); if (c) { n++; if (!c.includes('＿')) bad.push(x.p) } }); return { n, bad } });
   ok(cz.n >= 380 && !cz.bad.length, `例句填空可出題 ${cz.n} 個`);
   // 進度頁與備份
-  await p.click('.tabs button[data-pg="stats"]');
+  // 💾 備份提醒：學過 30 個以上、還沒備份過 → 今日頁提醒
+  await p.evaluate(() => { P.slice(0, 40).forEach(x => { if (!rec(x.id)) grade(x.id, true) }) });
+  await p.click('.tabs button[data-pg="today"]');
+  ok((await p.locator('#pg-today').innerText()).includes('記得備份'), '今日頁：學過 30 個以上還沒備份會提醒');
+  await p.click('#goBackup');
+  ok((await p.locator('#bkLast').innerText()).includes('還沒匯出過'), '去備份：顯示還沒匯出過');
   ok((await p.locator('#pg-stats').innerText()).includes('各級別'), '進度頁');
+  ok((await p.locator('#pg-stats').innerText()).includes('常忘的片語') && await p.locator('#wkSpeak').count() === 1, '進度頁：常忘的片語清單和練習按鈕');
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#bExp')]);
   ok(/phrases500_backup_\d{4}-\d\d-\d\d\.json/.test(dl.suggestedFilename()), '匯出備份檔名');
+  ok(await p.evaluate(() => store.lastBackup === today()) && (await p.locator('#bkLast').innerText()).includes('上次匯出'), '匯出後記下備份日期');
+  await p.click('.tabs button[data-pg="today"]');
+  ok(!(await p.locator('#pg-today').innerText()).includes('記得備份'), '備份後今日頁不再提醒');
+  await p.click('.tabs button[data-pg="stats"]');
   await p.selectOption('#sTh', 'dark');
   ok(await p.evaluate(() => document.documentElement.classList.contains('dark')), '深色模式');
   // 重新開啟後紀錄還在
