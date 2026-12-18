@@ -149,7 +149,8 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   // 🎙️ 開口說
   ok(await p.locator('#talkCard .tp').count() === 12, '對話頁：🎙️ 開口說 12 個主題（自我介紹＋11 種情境）');
   // App 找片語（你說的話）和 build.py（範例回答）的規則一致：範例回答標的片語 App 都找得到；App 多找到的只有檢查過、合理的（I was so happy＝I'm so happy）
-  const tk = await p.evaluate(() => { const miss = [], extra = []; TALK.forEach(t => { const js = findPhrases(t.a); t.ph.filter(id => !js.includes(id)).forEach(id => miss.push(t.id + ':' + BYID[id].p)); js.filter(id => !t.ph.includes(id)).forEach(id => extra.push(t.id + ':' + BYID[id].p)) }); return { n: TALK.length, miss, extra } });
+  // 這題同字不同義、排除掉的片語（nx）App 一定也找得到（排除才有意義），但不算多找到
+  const tk = await p.evaluate(() => { const miss = [], extra = []; TALK.forEach(t => { const js = findPhrases(t.a), nx = t.nx || []; t.ph.concat(nx).filter(id => !js.includes(id)).forEach(id => miss.push(t.id + ':' + BYID[id].p)); js.filter(id => !t.ph.includes(id) && !nx.includes(id)).forEach(id => extra.push(t.id + ':' + BYID[id].p)) }); return { n: TALK.length, miss, extra } });
   const okExtra = ["t-feel-4:I'm so happy."];
   ok(tk.n === 56 && !tk.miss.length && tk.extra.every(e => okExtra.includes(e)), `開口說 56 題：範例回答標的片語 App 都找得到${tk.miss.length || tk.extra.length ? '（少：' + tk.miss.join('、') + '；多：' + tk.extra.join('、') + '）' : ''}`);
   const fp = await p.evaluate(() => ['I ran into my old friend and we ended up eating out', 'Can you give me a ride home?', 'I looked it up online', "I'm sorry to hear that", 'I got stuck in traffic', 'She tried on two jackets', 'Do you want me to show you?'].map(s => findPhrases(s).map(id => BYID[id].p).join('/')));
@@ -200,6 +201,26 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   }
   ok((await p.locator('#study').innerText()).includes('完成 2 題'), '開口說：連續幾題做完，顯示總共說了多久、幾個字、用到的片語');
   await p.click('#tkDone');
+  // V1.5.1 提示調整：補充說法只顯示文字（不連片語卡）、小提醒、同字不同義的片語不算用到；舊版的練習紀錄照常
+  await p.evaluate(() => openTalk(['t-travel-2'], '測試'));
+  const tv = await p.evaluate(() => ({ xp: [...document.querySelectorAll('#study .tkx .xp')].map(e => e.textContent), chips: [...document.querySelectorAll('#study [data-ph]')].map(e => e.textContent) }));
+  ok(tv.xp.length === 3 && tv.xp[0].includes('on your right') && tv.xp.some(x => x.includes('show you on the map')) && tv.chips.join('/') === 'Go straight./Turn left.', `開口說：補充說法只顯示文字、不連到片語卡（${tv.xp.join('、')}）`);
+  await p.click('#tkX');
+  await p.evaluate(() => { store.talk['t-feel-3'] = { n: 1, best: 30, last: '2026-12-10' }; store.talkLog.push({ d: '2026-12-10', id: 't-feel-3', sec: 40, w: 30, ph: [118, 170, 410, 185] }); save(); openTalk(['t-feel-3'], '測試') });
+  ok(!(await p.locator('#study .chips').first().innerText()).includes('Feel better') && (await p.locator('#study .tkx').innerText()).includes('feel better'), '開口說 t-feel-3：Feel better.（祝早日康復）不列為提示，feel better 是補充說法');
+  await p.evaluate(() => { window.__talk = [{ say: ["I'm stressed out at work so I take a break and then I feel better"] }] });
+  await p.click('#tkGo');
+  await p.waitForFunction(() => document.querySelector('#tkLive') && document.querySelector('#tkLive').textContent.includes('better'), null, { timeout: 5000 });
+  await p.click('#tkStop');
+  await p.waitForSelector('#tkFin', { timeout: 5000 });
+  const fb = await p.evaluate(() => ({ ph: T.res.ph.map(id => BYID[id].p), all: findPhrases(T.res.tx).map(id => BYID[id].p), n: store.talk['t-feel-3'].n, prev: !!T.res.prev }));
+  ok(!fb.ph.includes('Feel better.') && fb.all.includes('Feel better.') && fb.ph.includes("I'm stressed out.") && fb.ph.includes('take a break'), `開口說：這題的 feel better 不算成 Feel better.（${fb.ph.join('/')}）`);
+  ok(fb.n === 2 && fb.prev && (await p.locator('#study').innerText()).includes('上次'), '開口說：舊版的練習紀錄（同一個題目編號）照常接著算');
+  await p.click('#tkFin');
+  await p.evaluate(() => openTalk(['t-chat-4'], '測試'));
+  await p.click('#study .tkm summary');
+  ok((await p.locator('#study .tktip').innerText()).includes('Speaking of') && await p.locator('#study .tkx').count() === 0, '開口說：範例回答下面有小提醒（沒有補充說法的題目不顯示）');
+  await p.click('#tkX');
   // 🎧 聽力自動播放
   await p.click('.tabs button[data-pg="today"]');
   await p.click('#goListen');

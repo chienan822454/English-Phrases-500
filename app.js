@@ -4,8 +4,8 @@
          6 片語清單 7 測驗 8 日常對話 Role Play 8b 開口說 9 聽力自動播放 10 進度與設定 11 啟動與更新 */
 'use strict';
 /* ---------- 1 版本與工具 ---------- */
-const APP_VERSION='1.5.0';
-const WHATSNEW='🎙️ 開口說：用自己的話回答 56 個常見問題，說完告訴你說了幾個字、用到哪些片語（對話頁）；🎯 計畫卡加上本週開口說和 📝 本週小考';
+const APP_VERSION='1.5.1';
+const WHATSNEW='🎙️ 開口說：修正 20 題範例回答（英文更自然、中文更貼切）；提示只列意思相符的片語，另外標出補充說法和小提醒';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -604,6 +604,7 @@ function finishRole(){
 /* ---------- 8b 🎙️ 開口說 ----------
    用自己的話回答常見問題（每題最多 1 分鐘，可以改 30 秒–2 分鐘）。語音辨識連續聽寫，中途停了會自動接著聽；
    iPhone 有時不能自動接上，會停下來讓你按「🎤 繼續說」。說完顯示：說了幾秒、幾個字、用到哪些 App 裡的片語、範例回答。
+   題目資料（data.js 的 TALK）：ph 提示片語、nx 這題不算的片語（同字不同義）、x 補充說法（不是片語卡）、tip 小提醒。
    store.talk[題目編號]={n 次數, best 最多字數, last 最後練習日}
    store.talkLog=[{d 日期, id 題目, sec 秒, w 字數, ph 用到的片語, tx 說的內容（只存自我介紹，檢查點比較用）}]（最多 80 筆，自我介紹全部保留） */
 const TALK=window.TALK||[],TBYID=Object.fromEntries(TALK.map(t=>[t.id,t]));
@@ -634,21 +635,23 @@ function drawTalk(){
   if(T.st==='end')return drawTalkEnd();
   const t=TBYID[T.ids[T.i]],[,ic,tz]=talkTopic(t.c),lim=store.set.talkSec,st=T.st;
   const chips=(ids,cls)=>ids.map(id=>`<button class="chip ${cls||''}" data-ph="${id}">${esc(BYID[id].p)}</button>`).join('');
-  const model=open=>`<details class="tkm"${open?' open':''}><summary>💡 範例回答</summary><p>${esc(t.a)} <button class="ib" data-a="sayA" aria-label="念範例回答">🔊</button></p><p class="muted">${esc(t.az)}</p></details>`;
+  /* 補充說法：範例回答裡不是 540 個片語卡的說法，只顯示文字，不連到片語卡 */
+  const extra=()=>t.x&&t.x.length?`<p class="muted small">範例回答裡的補充說法（不是片語卡）：</p><div class="tkx">${t.x.map(([e,z])=>`<span class="xp"><b>${esc(e)}</b> ${esc(z)}</span>`).join('')}</div>`:'';
+  const model=open=>`<details class="tkm"${open?' open':''}><summary>💡 範例回答</summary><p>${esc(t.a)} <button class="ib" data-a="sayA" aria-label="念範例回答">🔊</button></p><p class="muted">${esc(t.az)}</p>${t.tip?`<p class="tktip small">📝 ${esc(t.tip)}</p>`:''}</details>`;
   let body='';
   if(st==='ready'){
     body=`${T.msg?`<p class="tkmsg">${esc(T.msg)}</p>`:''}
      <div class="row center"><button class="btn pri big" id="tkGo">${SR?'🎤 開始說':'⏱ 開始計時'}</button></div>
      <div class="row center small"><label>最多 <select id="tkSec">${[30,60,90,120].map(v=>`<option value="${v}" ${lim===v?'selected':''}>${v<60?v+' 秒':v/60+' 分鐘'}</option>`).join('')}</select></label></div>
      <p class="muted small">${SR?'想到什麼就說，不用停下來等；說不出來時，先看下面的範例回答。':'這個瀏覽器不支援語音辨識：可以自己計時說一說，再看範例回答對照。'}</p>${IOS&&SR?'<p class="muted small">iPhone 如果沒有反應：設定 › 一般 › 鍵盤 › 打開「啟用聽寫」。</p>':''}
-     <h2>可以用的片語</h2><div class="chips">${chips(t.ph)}</div>${model(false)}`;
+     <h2>可以用的片語</h2><div class="chips">${chips(t.ph)}</div>${extra()}${model(false)}`;
   }else if(st==='rec'||st==='paused'||st==='finishing'){
     const sec=talkNow();
     body=`<div class="tktime"><b id="tkClock">${mmss(sec)}</b> / ${mmss(lim)}</div><div class="bar"><i id="tkBar" style="width:${Math.min(100,sec/lim*100)}%"></i></div>
      ${SR?`<div class="tklive" id="tkLive">${talkLive()}</div>`:'<p class="muted">自己說說看，說完按「說完了」。</p>'}
      ${st==='paused'?`<p class="tkmsg">⏸ 語音辨識停了${T.err&&T.fresh?`：${esc(recErr(T.err))}`:T.err==='network'?'（網路不穩）':''}。按「🎤 繼續說」接著說，或按「說完了」看結果。</p>`:''}
      <div class="row center">${st==='paused'?'<button class="btn pri" id="tkResume">🎤 繼續說</button>':''}<button class="btn big ${st==='paused'?'':'pri'}" id="tkStop" ${st==='finishing'?'disabled':''}>■ 說完了</button></div>
-     <h2 class="tkh">可以用的片語</h2><div class="chips">${chips(t.ph)}</div>`;
+     <h2 class="tkh">可以用的片語</h2><div class="chips">${chips(t.ph)}</div>${extra()}`;
   }else{
     const r=T.res,sug=t.ph.filter(id=>!r.ph.includes(id)),last=T.i>=T.ids.length-1;
     body=(SR&&!r.w?`<h2>🤔 沒有聽到你說話</h2><p class="muted">靠近手機、說大聲一點，再按「🔁 再說一次」。${IOS?'iPhone 請確認已經打開「啟用聽寫」。':''}</p>`
@@ -656,7 +659,7 @@ function drawTalk(){
       ${r.wpm?`<p class="muted small">大約每分鐘 ${r.wpm} 個字。</p>`:''}
       ${r.prev?`<p class="muted small">上次（${md(r.prev.d)}）說了 ${r.prev.w} 個字${r.w>r.prev.w?`，這次多了 ${r.w-r.prev.w} 個 👍`:''}。</p>`:''}
       ${r.ph.length?`<p>用到的片語：</p><div class="chips">${chips(r.ph,'on')}</div>`:''}
-      ${sug.length?`<p class="muted">下次可以試著用：</p><div class="chips">${chips(sug)}</div>`:''}
+      ${sug.length?`<p class="muted">下次可以試著用：</p><div class="chips">${chips(sug)}</div>`:''}${extra()}
       ${r.tx?`<details><summary>你說的內容</summary><p class="tklive">${esc(r.tx)}</p></details>`:''}`)
      +model(true)
      +`<div class="row center"><button class="btn" id="tkAgain">🔁 再說一次</button>${last?'<button class="btn pri" id="tkFin">完成</button>':'<button class="btn pri" id="tkNext">下一題 ▶</button>'}</div>`;
@@ -722,7 +725,8 @@ function talkStop(){
 }
 function talkShow(){
   clearInterval(T.timer);
-  const t=TBYID[T.ids[T.i]],tx=SR?talkText():'',w=words(tx).length,sec=Math.max(1,Math.round(T.el)),ph=findPhrases(tx);
+  /* nx：這題同字不同義的片語卡（例如這題的 feel better 是「覺得好多了」，不是 Feel better. 祝早日康復），不算你用到 */
+  const t=TBYID[T.ids[T.i]],tx=SR?talkText():'',w=words(tx).length,sec=Math.max(1,Math.round(T.el)),ph=findPhrases(tx).filter(id=>!(t.nx||[]).includes(id));
   const prev=store.talkLog.filter(x=>x.id===t.id).pop();
   T.res={tx,w,sec,ph,wpm:sec>=10&&w?Math.round(w/sec*60):0,prev:prev&&prev.w?prev:null};T.st='done';
   if(w||!SR){

@@ -1,6 +1,6 @@
 // 資料檢查：540 個片語（500 個核心片語＋40 個聊天常用短語）、五級、十一種情境、沒有重複、舊片語編號不變、欄位完整、中文用台灣常用字；
 // 日常對話 22 段（每種情境 2 段、角色輪流、用到 App 的片語、舊對話編號不變）
-// 🎙️ 開口說 56 題（自我介紹 1 題＋11 種情境各 5 題、範例回答至少用到 2 個片語、題目編號不變）
+// 🎙️ 開口說 56 題（自我介紹 1 題＋11 種情境各 5 題、範例回答至少用到 2 個片語、題目編號不變；V1.5.1 提示調整：同字不同義的片語不當提示、補充說法不是片語卡）
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const dir = process.argv[2] || '..';
 const window = {}; vm.runInNewContext(fs.readFileSync(path.join(dir, 'data.js'), 'utf8'), { window });
@@ -41,4 +41,18 @@ ok(Object.keys(tfx).length === 56 && Object.entries(tfx).every(([id, q]) => TK.s
 ok(TK.every(t => t.q.trim() && t.qz.trim() && t.a.trim() && t.az.trim() && /[.!?"]$/.test(t.a)), '每題都有中英文問題和範例回答');
 ok(TK.every(t => t.ph.length >= 2 && t.ph.every(id => P.some(r => r[0] === id))), '每個範例回答至少用到 2 個 App 裡的片語');
 ok(!TK.some(t => /[着妳裏]/.test(t.qz + t.az)), '開口說中文用台灣常用字');
+// V1.5.1 提示調整：nx＝這題同字不同義的片語（不列為提示、不算用到）、x＝補充說法（範例回答裡的說法，不是 540 個片語卡）、tip＝小提醒
+const pk = s => s.toLowerCase().replace(/[^a-z ]/g, '').trim(), TB = Object.fromEntries(TK.map(t => [t.id, t]));
+const pid = p => { const r = P.find(r => r[3] === p); if (!r) throw new Error('找不到片語 ' + p); return r[0] };
+const has = (id, p) => TB[id].ph.includes(pid(p)), xs = id => (TB[id].x || []).map(x => x[0]);
+ok(TK.every(t => (t.nx || []).every(id => P.some(r => r[0] === id) && !t.ph.includes(id))), '開口說：同字不同義的片語不列為提示');
+ok(TK.every(t => (t.x || []).every(([e, z]) => e.trim() && z.trim() && new RegExp("(^|[^a-z'])" + e.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "($|[^a-z'])").test(t.a.toLowerCase()))), '開口說：補充說法都出現在範例回答裡、有中文');
+ok(TK.every(t => (t.x || []).every(([e]) => P.filter(r => pk(r[3]) === pk(e)).every(r => (t.nx || []).includes(r[0])))), '開口說：補充說法不是片語卡（同字不同義、已排除的除外），不會假裝連到片語卡');
+ok(TK.every(t => !t.tip || (typeof t.tip === 'string' && t.tip.trim() && !/[着妳裏]/.test(t.tip))), '開口說：小提醒有內容、用台灣常用字');
+ok(!has('t-feel-3', 'Feel better.') && TB['t-feel-3'].nx.includes(pid('Feel better.')) && xs('t-feel-3').includes('feel better') && !has('t-feel-3', 'I feel like'), 't-feel-3：feel better（覺得好多了）是補充說法，不連到 Feel better.（祝早日康復）');
+ok(!has('t-phone-4', 'Take your time.') && xs('t-phone-4').includes('take my time') && !has('t-phone-4', 'get a word in'), 't-phone-4：take my time 是補充說法，不顯示成 Take your time.');
+ok(TB['t-travel-2'].ph.map(id => P[id - 1][3]).join('/') === 'Go straight./Turn left.' && ['on your right', 'not far from here', 'show you on the map'].every(e => xs('t-travel-2').includes(e)), 't-travel-2：on your right、show you on the map 是補充說法（不連片語卡）');
+ok(['speaking of', 'that reminds me', 'by the way'].filter(b => TB['t-chat-4'].a.toLowerCase().includes(b)).length === 1 && !!TB['t-chat-4'].tip, 't-chat-4：只用一個轉話題的說法，接在朋友剛說的話後面');
+ok(!has('t-opinion-2', "I'd like") && TB['t-opinion-2'].nx.includes(pid("I'd like")) && !has('t-opinion-2', 'if I were you'), "t-opinion-2：I'd like to try（想試試）不當成點餐的 I'd like");
+ok(!has('t-polite-5', "It's not your fault.") && !has('t-feel-2', "I'm sorry to hear that.") && !has('t-verbs-1', 'wash up') && !has('t-plan-4', 'call off') && !has('t-work-4', 'work out'), '開口說：意思不符的片語不再列為提示');
 process.exit(fail ? 1 : 0);
