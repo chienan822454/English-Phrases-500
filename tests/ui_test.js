@@ -29,6 +29,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   for (let i = 0; i < 10; i++) { await p.click('#stFlip'); await p.click(i % 3 ? '#stOk' : '#stNo'); }
   let guard = 0; while (await p.locator('#stFlip').count() && guard++ < 20) { await p.click('#stFlip'); await p.click('#stOk'); }
   ok((await p.locator('#study').innerText()).includes('完成'), '學完一輪');
+  ok((await p.locator('#study').innerText()).includes('口說練習') && await p.locator('#nxDlg').count() === 1, '做完會建議下一步（口說練習、對話、聽力播放）');
   await p.click('#stEnd');
   const st = await p.evaluate(() => JSON.parse(localStorage.getItem('phrases500v1')));
   ok(Object.keys(st.s).length === 10, `學習紀錄 10 個（${Object.keys(st.s).length}）`);
@@ -67,8 +68,13 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   ok((await p.locator('#study').innerText()).includes('看中文說英文'), '口說練習：先看中文');
   await p.click('#fc [data-a="hint"]');
   ok((await p.locator('.hintline').innerText()).includes('_'), '口說練習：💡 提示只給第一個字母');
-  let spoke = 0, perfect = 0;
+  let spoke = 0, perfect = 0, quiet = false;
   for (let k = 0; k < 40 && await p.locator('#stEnd').count() === 0; k++) {
+    if (k === 3 && await p.locator('#fc [data-a="quiet"]').count()) {
+      // 🤫 現在不方便說話：這次改成看英文想中文
+      await p.click('#fc [data-a="quiet"]');
+      quiet = await p.locator('#fc .en').count() === 1 && await p.locator('#fc [data-a="sayen"]').count() === 0;
+    }
     if (await p.locator('#fc [data-a="sayen"]').count()) {
       await p.evaluate(() => { window.__say = BYID[S.q[0]].p });
       await p.click('#fc [data-a="sayen"]');
@@ -77,7 +83,11 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
     } else if (await p.locator('#stFlip').count()) await p.click('#stFlip');
     await p.click('#stOk');
   }
-  ok(spoke >= 5 && perfect === spoke, `口說練習：說對就 100 分（${perfect}/${spoke}）`);
+  ok(spoke >= 3 && perfect === spoke, `口說練習：說對就 100 分（${perfect}/${spoke}）`);
+  ok(quiet, '口說練習：🤫 不方便說話時改看英文');
+  // 評分：人名地名不算、數字、單複數、同音字都算對；說錯的字還是扣分
+  const sc = await p.evaluate(() => [scoreSpeech("I'm from Taichung. How about you?", ["I'm from tai chung how about you"]).score, scoreSpeech('It takes about five minutes on foot.', ['it takes about 5 minute on foot']).score, scoreSpeech("Nice to meet you, too. I'm Ben.", ["nice to meet you two I'm Benn"]).score, scoreSpeech('Here you are.', ['hear you are']).score, scoreSpeech('look for', ['look after']).score]);
+  ok(sc.slice(0, 4).every(x => x === 100) && sc[4] < 80, `評分公平：常見辨識差異算對、說錯的字扣分（${sc.join('/')}）`);
   await p.click('#stEnd');
   // 🎭 日常對話
   await p.click('.tabs button[data-pg="dlg"]');
@@ -87,14 +97,26 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   await p.waitForSelector('#dListen', { timeout: 15000 });
   ok(true, '對話：🎧 聽整段播完');
   await p.click('#dRole0');
+  ok((await p.locator('.turn .prompt').innerText()).length > 0, 'Role Play：輪到你時，要說的句子直接顯示在下方');
+  let wrongStays = null;
   for (let k = 0; k < 20 && await p.locator('#dEnd').count() === 0; k++) {
     await p.waitForSelector('#dMic, #dEnd', { timeout: 15000 });
     if (await p.locator('#dEnd').count()) break;
+    const i = await p.evaluate(() => D.i);
+    if (wrongStays === null) {
+      // 說錯：留在這一句（不自動跳），可以再說一次
+      await p.evaluate(() => { window.__say = 'banana apple' });
+      await p.click('#dMic');
+      await p.waitForFunction(() => document.querySelector('#dSay') && document.querySelector('#dSay').textContent.includes('分'));
+      await p.waitForTimeout(1600);
+      wrongStays = await p.evaluate(i0 => D.i === i0 && D.mode === 'role', i);
+    }
+    // 說對：1.2 秒後自動換下一句
     await p.evaluate(() => { window.__say = D.d.l[D.i][1] });
     await p.click('#dMic');
-    await p.waitForFunction(() => document.querySelector('#dSay') && document.querySelector('#dSay').textContent.includes('分'));
-    await p.click('#dNext');
+    await p.waitForFunction(i0 => !D || D.i !== i0 || D.mode === 'done', i, { timeout: 8000 });
   }
+  ok(wrongStays === true, 'Role Play：說錯不會自動跳下一句');
   ok((await p.locator('#dEnd').innerText()).includes('平均 100 分'), '對話 Role Play：每句都說對，平均 100 分');
   ok(await p.evaluate(() => store.dlg['greet-1'].best === 100), '對話成績有記錄');
   await p.click('#dBack');
