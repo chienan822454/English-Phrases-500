@@ -47,6 +47,8 @@ jobs:
           (cd /tmp/site && python3 -m http.server 8080 >/dev/null 2>&1 &)
           sleep 2
           NODE_PATH=tests/node_modules node tests/ui_test.js http://localhost:8080/
+      - name: 更新測試（發布新版本後按「立即更新」一定換成新版）
+        run: NODE_PATH=tests/node_modules node tests/update_test.js /tmp/site
       - name: 準備網站檔案
         run: |
           mkdir -p _site

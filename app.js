@@ -4,8 +4,8 @@
          6 片語清單 7 測驗 8 日常對話 Role Play 9 聽力自動播放 10 進度與設定 11 啟動與更新 */
 'use strict';
 /* ---------- 1 版本與工具 ---------- */
-const APP_VERSION='1.2.1';
-const WHATSNEW='🎤 評分更公平（人名地名不算、單複數和同音字都算對）、🎭 說對自動下一句、🤫 不方便說話時可改看英文、做完會建議下一步';
+const APP_VERSION='1.2.2';
+const WHATSNEW='🔄 修正：按「立即更新」一定換成新版；🎤 評分更公平（人名地名不算、單複數和同音字都算對）、🎭 說對自動下一句、🤫 不方便說話時可改看英文、做完會建議下一步';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};

@@ -1,4 +1,4 @@
-# 💬 日常英語片語 500（V1.2.1）
+# 💬 日常英語片語 500（V1.2.2）
 
 [![測試與發布](https://github.com/chienan822454/English-Phrases-500/actions/workflows/test-deploy.yml/badge.svg)](https://github.com/chienan822454/English-Phrases-500/actions/workflows/test-deploy.yml)
 
@@ -40,7 +40,7 @@
 ## 檔案
 - `index.html`、`app.js`、`styles.css`、`sw.js`（離線快取）、`manifest.webmanifest`、`icon.svg`
 - `data.js`：片語和對話資料（自動產生）；`data/phrases.csv`、`data/dialogs.csv`：同一份資料的表格版
-- `tests/`：資料檢查、介面測試（Playwright／Chromium，手機尺寸、離線）、圖示產生
+- `tests/`：資料檢查、介面測試（Playwright／Chromium，手機尺寸、離線）、更新測試（模擬發布新版本，確認「立即更新」換成新版）、圖示產生
 - `.github/workflows/test-deploy.yml`：每次上傳先測試，全部通過才發布網站
 
 ## 版本號規則
@@ -50,6 +50,7 @@
 ## 版本紀錄
 | 版本 | 重點 |
 |---|---|
+| V1.2.2 | 🔄 修正：新版本剛發布時，按「立即更新」有時還是舊版（離線快取改成一律向伺服器拿最新檔案）；新增更新測試 |
 | V1.2.1 | 🎤 評分更公平（人名地名不算分；數字、單複數、同音字算對）、🎭 說對自動下一句＋要說的句子顯示在下方、🤫 不方便說話時改看英文、做完學習建議下一步、今日頁「今天的學習」放最上面 |
 | V1.2.0 | 🎭 日常對話 22 段（聽整段、Role Play 🎤 評分）、🎤 看中文說英文（複習與口說練習）、🎧 聽力自動播放、🔄 新版本一鍵更新 |
 | V1.1.0 | 🗣️ 新增 40 個聊天常用短語（新情境；放在入門、基礎、實用），共 540 個；舊片語編號不變，學習紀錄照常 |
