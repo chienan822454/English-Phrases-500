@@ -10,6 +10,9 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   await p.addInitScript(() => { Object.defineProperty(window, 'speechSynthesis', { value: { speak() {}, cancel() {}, getVoices: () => [], onvoiceschanged: null }, configurable: true }); window.SpeechSynthesisUtterance = function (t) { this.text = t } });
   await p.goto(URL0);
   ok(await p.locator('#lvPick .chip').count() === 5, '今日頁：五個級別');
+  const NP = await p.evaluate(() => window.PH.length), C2 = await p.evaluate(() => window.PH.filter(r => r[2] <= 2).length);
+  ok((await p.locator('#pg-today').innerText()).includes(`下一個目標：學完 ${C2} 個（入門＋基礎）`), `今日頁目標依字庫計算（${C2} 個）`);
+  ok((await p.locator('#pg-today').innerText()).includes(`0 / ${NP}`), `今日頁進度 0 / ${NP}`);
   ok((await p.locator('#lvPick').innerText()).includes('熟練'), '級別名稱正確');
   await p.click('#lvPick .chip[data-lv="3"]');
   ok(await p.locator('#lvPick .chip.on').getAttribute('data-lv') === '3', '可以切換級別');
@@ -26,7 +29,11 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   ok(await p.evaluate(ids => ids.every(id => window.PH[id - 1][2] === 1), Object.keys(st.s).map(Number)), '新片語來自選定的入門級');
   // 片語頁
   await p.click('.tabs button[data-pg="list"]');
-  ok((await p.locator('#fcount').innerText()).includes('500'), '片語頁共 500 個');
+  ok((await p.locator('#fcount').innerText()).includes(String(NP)), `片語頁共 ${NP} 個`);
+  ok(await p.locator('#fc_ option').count() === 12, '情境選單：全部＋十一種情境');
+  await p.selectOption('#fc_', 'chat');
+  ok((await p.locator('#fcount').innerText()).includes('40'), '聊天常用短語 40 個');
+  await p.selectOption('#fc_', '');
   await p.click('#flv .chip[data-lv="5"]');
   const n5 = await p.evaluate(() => window.PH.filter(r => r[2] === 5).length);
   ok((await p.locator('#fcount').innerText()).includes(String(n5)), '篩選熟練級');
@@ -68,6 +75,14 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   await ctx.setOffline(false);
   // 寬度沒有超出手機畫面
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '手機畫面沒有橫向捲動');
+  // 舊版的學習紀錄（只有舊片語編號）在新版照常顯示
+  const p2 = await ctx.newPage();
+  await p2.addInitScript(() => { Object.defineProperty(window, 'speechSynthesis', { value: { speak() {}, cancel() {}, getVoices: () => [], onvoiceschanged: null }, configurable: true }); window.SpeechSynthesisUtterance = function (t) { this.text = t } });
+  await p2.goto(URL0);
+  await p2.evaluate(() => localStorage.setItem('phrases500v1', JSON.stringify({ v: 1, s: { 1: { st: 3, due: '2099-01-01', n: 3, ok: 3, ng: 0 }, 2: { st: 6, due: '2099-01-01', n: 6, ok: 6, ng: 0 } }, fav: [3], days: {}, quiz: [], set: { lv: 1, newN: 10, rate: 0.9, fs: 17, theme: 'auto' } })));
+  await p2.reload();
+  ok((await p2.locator('#pg-today').innerText()).includes(`2 / ${NP}`), '舊版學習紀錄在新版照常顯示');
+  await p2.close();
   ok(!errs.length, '沒有程式錯誤' + (errs.length ? '：' + errs.join(' | ') : ''));
   await b.close(); process.exit(fail ? 1 : 0);
 })();

@@ -3,7 +3,7 @@
    段落：1 版本與工具 2 學習紀錄 3 發音與跟讀 4 今日 5 學習卡片 6 片語清單 7 測驗 8 進度與設定 9 啟動 */
 'use strict';
 /* ---------- 1 版本與工具 ---------- */
-const APP_VERSION='1.0.0';
+const APP_VERSION='1.1.0';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -84,7 +84,9 @@ function lvStats(l){const a=P.filter(x=>!l||x.lv===l);return{all:a.length,learn:
 function renderToday(){
   const lv=store.set.lv,due=dueList(),nq=newQueue(lv).slice(0,store.set.newN),done=store.days[today()]||0;
   const tot=lvStats(0);
-  const goal=[[200,'入門＋基礎','能打招呼、點餐、問路，應付基本對話'],[311,'＋實用','日常生活大部分情境都能開口'],[411,'＋進階','說得自然，能聊天表達意見'],[500,'＋熟練','聽得懂道地口語，對話更自在']];
+  /* 目標數量依字庫計算（入門＋基礎、＋實用、＋進階、＋熟練的累計數） */
+  const cum=l=>P.filter(x=>x.lv<=l).length;
+  const goal=[[cum(2),'入門＋基礎','能打招呼、點餐、問路，應付基本對話'],[cum(3),'＋實用','日常生活大部分情境都能開口'],[cum(4),'＋進階','說得自然，能聊天表達意見'],[cum(5),'＋熟練','聽得懂道地口語，對話更自在']];
   const next=goal.find(g=>tot.learn<g[0])||goal[3];
   $('#pg-today').innerHTML=`
   <div class="card"><h2>我的級別</h2><div class="chips" id="lvPick">${LV.map(l=>`<button class="chip ${l.n===lv?'on':''}" data-lv="${l.n}">${l.n}. ${l.zh}</button>`).join('')}</div>
@@ -100,7 +102,7 @@ function renderToday(){
    <p class="muted">下一個目標：學完 ${next[0]} 個（${next[1]}）→ ${next[2]}。</p>
    ${LV.map(l=>{const s=lvStats(l.n);return`<div class="lvrow">${lvTag(l.n)}<div class="bar"><i style="width:${s.learn/s.all*100}%"></i></div><span class="muted">${s.learn}/${s.all}</span></div>`}).join('')}
   </div>
-  <div class="card"><h2>🔥 連續學習 ${streak()} 天</h2><p class="muted">每天 10 個新片語，約 50 天學完 500 個；複習會依記憶情況自動排程（最長 120 天）。</p></div>`;
+  <div class="card"><h2>🔥 連續學習 ${streak()} 天</h2><p class="muted">每天 ${store.set.newN} 個新片語，約 ${Math.ceil(P.length/store.set.newN)} 天學完 ${P.length} 個；複習會依記憶情況自動排程（最長 120 天）。</p></div>`;
   $$('#lvPick .chip').forEach(b=>b.onclick=()=>{store.set.lv=+b.dataset.lv;save();renderToday()});
   $('#goStudy').onclick=()=>startStudy([...due.map(x=>x.id),...nq.map(x=>x.id)],nq.map(x=>x.id));
 }
