@@ -7,7 +7,13 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-TW' });
   const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()) });
-  await p.addInitScript(() => { Object.defineProperty(window, 'speechSynthesis', { value: { speak() {}, cancel() {}, getVoices: () => [], onvoiceschanged: null }, configurable: true }); window.SpeechSynthesisUtterance = function (t) { this.text = t } });
+  // 測試用的朗讀（很快念完）和語音辨識（回傳 window.__say 的內容）
+  await p.addInitScript(() => {
+    Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { setTimeout(() => u.onend && u.onend(), 5) }, cancel() {}, getVoices: () => [{ name: 'Test US', lang: 'en-US' }, { name: 'Test TW', lang: 'zh-TW' }], onvoiceschanged: null }, configurable: true });
+    window.SpeechSynthesisUtterance = function (t) { this.text = t };
+    // 新版 Chromium 也有不加前綴的 SpeechRecognition，兩個都換成測試用的
+    window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { setTimeout(() => { this.onresult && this.onresult({ results: [[{ transcript: window.__say || '' }]] }); this.onend && this.onend() }, 20) } abort() {} stop() {} };
+  });
   await p.goto(URL0);
   ok(await p.locator('#lvPick .chip').count() === 5, '今日頁：五個級別');
   const NP = await p.evaluate(() => window.PH.length), C2 = await p.evaluate(() => window.PH.filter(r => r[2] <= 2).length);
@@ -55,6 +61,60 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   for (let i = 0; i < 10; i++) { await p.locator('#qOpts .opt').first().click(); await p.click('#qN'); }
   ok((await p.locator('#study').innerText()).includes('測驗結果'), '測驗 10 題完成');
   await p.click('#qEnd');
+  // 🎤 口說練習（看中文說英文）
+  await p.click('.tabs button[data-pg="today"]');
+  await p.click('#goSpeak');
+  ok((await p.locator('#study').innerText()).includes('看中文說英文'), '口說練習：先看中文');
+  await p.click('#fc [data-a="hint"]');
+  ok((await p.locator('.hintline').innerText()).includes('_'), '口說練習：💡 提示只給第一個字母');
+  let spoke = 0, perfect = 0;
+  for (let k = 0; k < 40 && await p.locator('#stEnd').count() === 0; k++) {
+    if (await p.locator('#fc [data-a="sayen"]').count()) {
+      await p.evaluate(() => { window.__say = BYID[S.q[0]].p });
+      await p.click('#fc [data-a="sayen"]');
+      await p.waitForSelector('#stOk');
+      spoke++; if ((await p.locator('#fc').innerText()).includes('100 分')) perfect++;
+    } else if (await p.locator('#stFlip').count()) await p.click('#stFlip');
+    await p.click('#stOk');
+  }
+  ok(spoke >= 5 && perfect === spoke, `口說練習：說對就 100 分（${perfect}/${spoke}）`);
+  await p.click('#stEnd');
+  // 🎭 日常對話
+  await p.click('.tabs button[data-pg="dlg"]');
+  ok(await p.locator('#pg-dlg .dl').count() === 22, '對話頁：22 段對話');
+  await p.locator('#pg-dlg .dl[data-id="greet-1"]').click();
+  await p.click('#dListen');
+  await p.waitForSelector('#dListen', { timeout: 15000 });
+  ok(true, '對話：🎧 聽整段播完');
+  await p.click('#dRole0');
+  for (let k = 0; k < 20 && await p.locator('#dEnd').count() === 0; k++) {
+    await p.waitForSelector('#dMic, #dEnd', { timeout: 15000 });
+    if (await p.locator('#dEnd').count()) break;
+    await p.evaluate(() => { window.__say = D.d.l[D.i][1] });
+    await p.click('#dMic');
+    await p.waitForFunction(() => document.querySelector('#dSay') && document.querySelector('#dSay').textContent.includes('分'));
+    await p.click('#dNext');
+  }
+  ok((await p.locator('#dEnd').innerText()).includes('平均 100 分'), '對話 Role Play：每句都說對，平均 100 分');
+  ok(await p.evaluate(() => store.dlg['greet-1'].best === 100), '對話成績有記錄');
+  await p.click('#dBack');
+  ok((await p.locator('#pg-dlg .dl[data-id="greet-1"]').innerText()).includes('最佳 100 分'), '對話列表顯示最佳分數');
+  // 🎧 聽力自動播放
+  await p.click('.tabs button[data-pg="today"]');
+  await p.click('#goListen');
+  ok((await p.locator('#study').innerText()).includes('1 / '), '聽力播放：從第 1 個開始');
+  await p.waitForFunction(() => /・2 \//.test(document.querySelector('#study').innerText), null, { timeout: 15000 });
+  ok(true, '聽力播放：自動換到下一個');
+  await p.click('#lsPause');
+  ok((await p.locator('#lsPause').innerText()).includes('繼續'), '聽力播放：可以暫停');
+  await p.click('#lsNext');
+  ok((await p.locator('#study').innerText()).includes('3 / '), '聽力播放：⏭ 下一個');
+  await p.click('#lsX');
+  ok(await p.locator('#study').isHidden(), '聽力播放：結束');
+  // 🔄 有新版本時的「立即更新」
+  await p.evaluate(() => showUpdate());
+  ok((await p.locator('#upd').innerText()).includes('立即更新'), '新版本提示有「立即更新」');
+  await p.click('#updX');
   // 例句填空都能出題（抽查：有填空的題目，空格位置正確）
   const cz = await p.evaluate(() => { let n = 0; const bad = []; P.forEach(x => { const c = clozeOf(x); if (c) { n++; if (!c.includes('＿')) bad.push(x.p) } }); return { n, bad } });
   ok(cz.n >= 380 && !cz.bad.length, `例句填空可出題 ${cz.n} 個`);
@@ -82,6 +142,8 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   await p2.evaluate(() => localStorage.setItem('phrases500v1', JSON.stringify({ v: 1, s: { 1: { st: 3, due: '2099-01-01', n: 3, ok: 3, ng: 0 }, 2: { st: 6, due: '2099-01-01', n: 6, ok: 6, ng: 0 } }, fav: [3], days: {}, quiz: [], set: { lv: 1, newN: 10, rate: 0.9, fs: 17, theme: 'auto' } })));
   await p2.reload();
   ok((await p2.locator('#pg-today').innerText()).includes(`2 / ${NP}`), '舊版學習紀錄在新版照常顯示');
+  await p2.waitForSelector('#toast.on', { timeout: 5000 }).catch(() => {});
+  ok((await p2.locator('#toast').innerText()).includes('已更新到 V'), '更新後第一次開啟：顯示這版的新功能');
   await p2.close();
   ok(!errs.length, '沒有程式錯誤' + (errs.length ? '：' + errs.join(' | ') : ''));
   await b.close(); process.exit(fail ? 1 : 0);

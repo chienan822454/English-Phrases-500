@@ -1,4 +1,5 @@
-// 資料檢查：540 個片語（500 個核心片語＋40 個聊天常用短語）、五級、十一種情境、沒有重複、舊片語編號不變、欄位完整、中文用台灣常用字
+// 資料檢查：540 個片語（500 個核心片語＋40 個聊天常用短語）、五級、十一種情境、沒有重複、舊片語編號不變、欄位完整、中文用台灣常用字；
+// 日常對話 22 段（每種情境 2 段、角色輪流、用到 App 的片語、舊對話編號不變）
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const dir = process.argv[2] || '..';
 const window = {}; vm.runInNewContext(fs.readFileSync(path.join(dir, 'data.js'), 'utf8'), { window });
@@ -21,4 +22,14 @@ ok(P.every(r => /[.!?]$/.test(r[5])), '例句都有句尾標點');
 ok(P.every(r => r[7].every(w => window.GLOSS[w])), '5000 字以外的字都有中文說明');
 ok(P.filter(r => !r[7].length).length >= 480, `至少 480 個片語只用 5000 字（${P.filter(r => !r[7].length).length}）`);
 ok(!P.some(r => /[着妳裏]/.test(r[4] + r[6])), '中文用台灣常用字');
+const DL = window.DIALOGS;
+ok(DL.length === 22 && window.CATS.every(c => DL.filter(d => d.c === c.id).length === 2), `日常對話 22 段：每種情境 2 段（${DL.length}）`);
+ok(new Set(DL.map(d => d.id)).size === DL.length && DL.every(d => /^[a-z]+-\d+$/.test(d.id)), '對話編號沒有重複');
+const dfx = JSON.parse(fs.readFileSync(path.join(dir, 'tests', 'fixtures', 'dialogs_v1.json'), 'utf8'));
+ok(Object.entries(dfx).every(([id, te]) => DL.some(d => d.id === id && d.te === te)), 'V1.2.0 的對話編號不變（練習紀錄用編號記錄）');
+ok(DL.every(d => d.l.length >= 6 && d.l.length <= 10 && d.l.every((x, i) => (x[0] === 0 || x[0] === 1) && (i === 0 || x[0] !== d.l[i - 1][0]))), '每段 6–10 句，兩個角色輪流說');
+ok(DL.every(d => d.r.length === 2 && d.t && d.te && d.lv >= 1 && d.lv <= 5), '每段都有中英文標題、兩個角色、級別');
+ok(DL.every(d => d.l.every(x => x[1].trim() && x[2].trim() && /[.!?]$/.test(x[1]))), '每句都有英文、中文和句尾標點');
+ok(DL.every(d => d.ph.length >= 3 && d.ph.every(id => P.some(r => r[0] === id))), '每段至少用到 3 個 App 裡的片語');
+ok(!DL.some(d => d.l.some(x => /[着妳裏]/.test(x[2]))), '對話中文用台灣常用字');
 process.exit(fail ? 1 : 0);

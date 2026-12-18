@@ -56,3 +56,24 @@ input[type=search]{width:100%}
 .empty{text-align:center;color:var(--mut);padding:20px}
 details summary{cursor:pointer;font-weight:700}
 .say{font-size:.9rem;margin-top:6px}.say .hit{color:var(--good);font-weight:700}.say .miss{color:var(--bad);text-decoration:underline}
+
+/* V1.2.0：看中文說英文、日常對話、聽力播放、新版本提示 */
+.center{text-align:center}.row.center{justify-content:center}
+label{display:inline-flex;align-items:center;gap:4px;font-size:.92rem}
+.btn.warn{background:#fbe0de;border-color:var(--bad);color:#4d1210}
+.fc .zh.big{font-size:1.35rem;font-weight:700;color:var(--ink)}
+.hintline{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:var(--mut);min-height:1.4em}
+.grid3{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px;margin:12px 0}
+.dl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px;margin:0 0 8px;font-size:.95rem;cursor:pointer;min-height:44px}
+.dl .dlst{margin-left:auto;font-size:.8rem;color:var(--mut)}
+.lines{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
+.bub{max-width:88%;border:1px solid var(--line);border-radius:14px;padding:8px 10px;background:var(--card)}
+.bub.br{align-self:flex-end;background:var(--pri2)}
+.bub.cur{outline:3px solid var(--pri);outline-offset:1px}
+.bub .who{color:var(--mut);font-weight:700}
+.bub .en{font-size:1.02rem}.bub .zh{font-size:.85rem;color:var(--mut)}
+.badge{display:inline-block;border-radius:8px;padding:0 6px;font-size:.75rem;background:var(--line);color:var(--ink)}
+.badge.good{background:#d9f3e3;color:#0d3b20}
+.turn{position:sticky;bottom:0;z-index:2;background:var(--card);border:2px solid var(--pri);border-radius:14px;padding:10px 12px;margin:0 0 12px;box-shadow:0 -4px 12px rgba(0,0,0,.08)}
+#upd{position:fixed;left:10px;right:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:40;background:#1f2b27;color:#fff;border-radius:12px;padding:8px 10px;display:flex;align-items:center;gap:8px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+#upd span{flex:1}#upd .ib{color:#fff}

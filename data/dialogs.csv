@@ -1,0 +1,174 @@
+﻿dialog_id,situation,level,title_zh,title_en,line,speaker,english,chinese
+greet-1,打招呼與寒暄,1,第一次見面,Meeting someone new,1,Amy,"Hi, I'm Amy. Nice to meet you.",嗨，我是 Amy，很高興認識你。
+greet-1,打招呼與寒暄,1,第一次見面,Meeting someone new,2,Ben,"Nice to meet you, too. I'm Ben.",我也很高興認識你，我是 Ben。
+greet-1,打招呼與寒暄,1,第一次見面,Meeting someone new,3,Amy,"Where are you from, Ben?",Ben，你是哪裡人？
+greet-1,打招呼與寒暄,1,第一次見面,Meeting someone new,4,Ben,I'm from Taichung. How about you?,我是台中人。你呢？
+greet-1,打招呼與寒暄,1,第一次見面,Meeting someone new,5,Amy,I'm from Tainan. What do you do?,我是台南人。你做什麼工作？
+greet-1,打招呼與寒暄,1,第一次見面,Meeting someone new,6,Ben,I'm a nurse. And you?,我是護理師。你呢？
+greet-1,打招呼與寒暄,1,第一次見面,Meeting someone new,7,Amy,I work at a bank.,我在銀行上班。
+greet-1,打招呼與寒暄,1,第一次見面,Meeting someone new,8,Ben,"It was nice talking to you, Amy.",Amy，很高興跟你聊天。
+greet-2,打招呼與寒暄,3,好久不見,Running into an old friend,1,Lisa,Mark! Long time no see!,Mark！好久不見！
+greet-2,打招呼與寒暄,3,好久不見,Running into an old friend,2,Mark,Lisa! How have you been?,Lisa！你最近好嗎？
+greet-2,打招呼與寒暄,3,好久不見,Running into an old friend,3,Lisa,Can't complain. What have you been up to?,還不錯啦。你最近都在忙什麼？
+greet-2,打招呼與寒暄,3,好久不見,Running into an old friend,4,Mark,"I just changed jobs, so I've been pretty busy.",我剛換工作，所以一直滿忙的。
+greet-2,打招呼與寒暄,3,好久不見,Running into an old friend,5,Lisa,Congratulations on the new job!,恭喜你換新工作！
+greet-2,打招呼與寒暄,3,好久不見,Running into an old friend,6,Mark,Thanks. We should get together sometime.,謝謝。我們應該找個時間聚一聚。
+greet-2,打招呼與寒暄,3,好久不見,Running into an old friend,7,Lisa,Sounds like a plan. Give me a call.,就這麼辦，打給我。
+greet-2,打招呼與寒暄,3,好久不見,Running into an old friend,8,Mark,I will. Take care!,一定。保重！
+polite-1,請求、道謝與道歉,1,請人幫忙,Asking for help,1,Tina,"Excuse me, can you help me?",不好意思，你可以幫我嗎？
+polite-1,請求、道謝與道歉,1,請人幫忙,Asking for help,2,Sam,Sure. What's wrong?,好啊，怎麼了？
+polite-1,請求、道謝與道歉,1,請人幫忙,Asking for help,3,Tina,I can't open this door.,我打不開這扇門。
+polite-1,請求、道謝與道歉,1,請人幫忙,Asking for help,4,Sam,Let me help you. You have to push it.,我來幫你。這要用推的。
+polite-1,請求、道謝與道歉,1,請人幫忙,Asking for help,5,Tina,"Oh, I see. Thank you so much!",喔，原來如此。非常謝謝你！
+polite-1,請求、道謝與道歉,1,請人幫忙,Asking for help,6,Sam,You're welcome.,不客氣。
+polite-1,請求、道謝與道歉,1,請人幫忙,Asking for help,7,Tina,Sorry to bother you.,抱歉打擾你了。
+polite-1,請求、道謝與道歉,1,請人幫忙,Asking for help,8,Sam,No problem. Have a nice day!,沒問題。祝你有美好的一天！
+polite-2,請求、道謝與道歉,3,借東西與道歉,Borrowing and saying sorry,1,Jack,"Hi, Amy. I'm so sorry. I forgot your umbrella again.",嗨，Amy。真抱歉，我又忘了帶你的雨傘。
+polite-2,請求、道謝與道歉,3,借東西與道歉,Borrowing and saying sorry,2,Amy,Don't worry about it. I don't need it today.,別擔心，我今天用不到。
+polite-2,請求、道謝與道歉,3,借東西與道歉,Borrowing and saying sorry,3,Jack,It won't happen again. I'll bring it tomorrow.,不會再發生了，我明天一定帶來。
+polite-2,請求、道謝與道歉,3,借東西與道歉,Borrowing and saying sorry,4,Amy,No worries. Take your time.,沒事，慢慢來。
+polite-2,請求、道謝與道歉,3,借東西與道歉,Borrowing and saying sorry,5,Jack,Thanks. Could you do me another favor?,謝謝。可以再幫我一個忙嗎？
+polite-2,請求、道謝與道歉,3,借東西與道歉,Borrowing and saying sorry,6,Amy,Sure. What is it?,好啊，什麼事？
+polite-2,請求、道謝與道歉,3,借東西與道歉,Borrowing and saying sorry,7,Jack,Can I borrow a pen? I need to fill out this form.,可以借我一支筆嗎？我要填這張表。
+polite-2,請求、道謝與道歉,3,借東西與道歉,Borrowing and saying sorry,8,Amy,Of course. Here you are.,當然，給你。
+opinion-1,意見與回應,2,挑電影,Choosing a movie,1,Kevin,What do you want to watch tonight?,你今晚想看什麼？
+opinion-1,意見與回應,2,挑電影,Choosing a movie,2,Tina,How about the new action movie?,那部新的動作片怎麼樣？
+opinion-1,意見與回應,2,挑電影,Choosing a movie,3,Kevin,"To be honest, I don't like action movies.",老實說，我不喜歡動作片。
+opinion-1,意見與回應,2,挑電影,Choosing a movie,4,Tina,OK. What about a comedy?,好吧，那喜劇呢？
+opinion-1,意見與回應,2,挑電影,Choosing a movie,5,Kevin,Sounds good. Which one?,聽起來不錯。哪一部？
+opinion-1,意見與回應,2,挑電影,Choosing a movie,6,Tina,The one about a talking dog. I heard it's really funny.,那部講會說話的狗的，聽說超好笑。
+opinion-1,意見與回應,2,挑電影,Choosing a movie,7,Kevin,That's a good idea. Let's watch it.,好主意，就看那部吧。
+opinion-1,意見與回應,2,挑電影,Choosing a movie,8,Tina,Great. I'll get some snacks.,太好了，我去拿點零食。
+opinion-2,意見與回應,4,週末去哪裡,Where to go this weekend,1,Ben,I think we should go to the beach this weekend.,我覺得我們這週末應該去海邊。
+opinion-2,意見與回應,4,週末去哪裡,Where to go this weekend,2,Lisa,"I see what you mean, but it's going to rain.",我懂你的意思，但會下雨。
+opinion-2,意見與回應,4,週末去哪裡,Where to go this weekend,3,Ben,Are you sure?,你確定嗎？
+opinion-2,意見與回應,4,週末去哪裡,Where to go this weekend,4,Lisa,That's what the weather report says.,氣象預報是這樣說的。
+opinion-2,意見與回應,4,週末去哪裡,Where to go this weekend,5,Ben,Fair enough. What do you have in mind?,有道理。那你有什麼想法？
+opinion-2,意見與回應,4,週末去哪裡,Where to go this weekend,6,Lisa,"In my opinion, a museum is a better idea.",我覺得去博物館比較好。
+opinion-2,意見與回應,4,週末去哪裡,Where to go this weekend,7,Ben,I'm not so sure about that. Museums are kind of boring.,這我不太確定，博物館有點無聊。
+opinion-2,意見與回應,4,週末去哪裡,Where to go this weekend,8,Lisa,Then let's play it by ear.,那我們到時候再看著辦吧。
+feel-1,心情與關心,1,你還好嗎,Are you okay?,1,Sam,Are you okay? You look tired.,你還好嗎？你看起來很累。
+feel-1,心情與關心,1,你還好嗎,Are you okay?,2,Amy,I'm fine. I just have a headache.,我沒事，只是頭痛。
+feel-1,心情與關心,1,你還好嗎,Are you okay?,3,Sam,I'm sorry to hear that. Do you want some water?,真糟糕。你要喝點水嗎？
+feel-1,心情與關心,1,你還好嗎,Are you okay?,4,Amy,"Yes, please. Thank you.",好，麻煩你了，謝謝。
+feel-1,心情與關心,1,你還好嗎,Are you okay?,5,Sam,Take it easy today.,今天別太累。
+feel-1,心情與關心,1,你還好嗎,Are you okay?,6,Amy,I will. Thanks for asking.,我會的，謝謝關心。
+feel-1,心情與關心,1,你還好嗎,Are you okay?,7,Sam,Feel better!,好好休息，早點好起來！
+feel-2,心情與關心,3,工作壓力好大,Feeling stressed,1,Mark,What's wrong? You look a little down.,怎麼了？你看起來有點低落。
+feel-2,心情與關心,3,工作壓力好大,Feeling stressed,2,Tina,I'm stressed out. I have so much work this week.,我壓力好大，這週工作好多。
+feel-2,心情與關心,3,工作壓力好大,Feeling stressed,3,Mark,That must be hard. Is there anything I can do?,那一定很辛苦。有什麼我能幫忙的嗎？
+feel-2,心情與關心,3,工作壓力好大,Feeling stressed,4,Tina,"Thanks, but I'll be okay.",謝謝，但我會沒事的。
+feel-2,心情與關心,3,工作壓力好大,Feeling stressed,5,Mark,Hang in there. It's almost Friday.,撐下去，快星期五了。
+feel-2,心情與關心,3,工作壓力好大,Feeling stressed,6,Tina,You're right. I can't wait for the weekend.,你說得對，我等不及週末了。
+feel-2,心情與關心,3,工作壓力好大,Feeling stressed,7,Mark,Let's grab a bite after work. My treat.,下班後去吃點東西吧，我請客。
+feel-2,心情與關心,3,工作壓力好大,Feeling stressed,8,Tina,You made my day!,你讓我一整天都開心！
+plan-1,時間與約定,1,約吃午餐,Making lunch plans,1,Lisa,Are you free on Saturday?,你星期六有空嗎？
+plan-1,時間與約定,1,約吃午餐,Making lunch plans,2,Kevin,"Let me check. Yes, I'm free.",我查一下。有，我有空。
+plan-1,時間與約定,1,約吃午餐,Making lunch plans,3,Lisa,Do you want to have lunch?,要不要一起吃午餐？
+plan-1,時間與約定,1,約吃午餐,Making lunch plans,4,Kevin,Sure. What time?,好啊，幾點？
+plan-1,時間與約定,1,約吃午餐,Making lunch plans,5,Lisa,How about twelve?,十二點怎麼樣？
+plan-1,時間與約定,1,約吃午餐,Making lunch plans,6,Kevin,Sounds good. Where should we meet?,好啊。我們在哪裡碰面？
+plan-1,時間與約定,1,約吃午餐,Making lunch plans,7,Lisa,Let's meet at the station.,我們在車站碰面吧。
+plan-1,時間與約定,1,約吃午餐,Making lunch plans,8,Kevin,OK. See you on Saturday!,好，星期六見！
+plan-2,時間與約定,4,改時間,Changing plans,1,Sam,"Hi, Jack. Sorry, something came up. Can we make it next week?",嗨，Jack。抱歉，我臨時有事。可以改到下週嗎？
+plan-2,時間與約定,4,改時間,Changing plans,2,Jack,No problem. What time works for you?,沒問題。你什麼時間方便？
+plan-2,時間與約定,4,改時間,Changing plans,3,Sam,I'm tied up on Monday and Tuesday. How about Wednesday?,我星期一、二都很忙，星期三怎麼樣？
+plan-2,時間與約定,4,改時間,Changing plans,4,Jack,Wednesday works. Let's pencil in seven o'clock.,星期三可以。先暫定七點吧。
+plan-2,時間與約定,4,改時間,Changing plans,5,Sam,Great. I'll get back to you if anything changes.,太好了，如果有變動我再回覆你。
+plan-2,時間與約定,4,改時間,Changing plans,6,Jack,Sounds like a plan.,就這麼辦。
+plan-2,時間與約定,4,改時間,Changing plans,7,Sam,Thanks for understanding.,謝謝你的體諒。
+plan-2,時間與約定,4,改時間,Changing plans,8,Jack,Don't mention it. See you then!,不用客氣，到時見！
+food-1,吃飯與購物,1,點餐,Ordering food,1,Amy,"Hi, are you ready to order?",嗨，可以點餐了嗎？
+food-1,吃飯與購物,1,點餐,Ordering food,2,Ben,"Yes. I'd like a chicken sandwich, please.",可以，我要一個雞肉三明治。
+food-1,吃飯與購物,1,點餐,Ordering food,3,Amy,Anything to drink?,要喝點什麼嗎？
+food-1,吃飯與購物,1,點餐,Ordering food,4,Ben,Can I have some green tea?,可以給我綠茶嗎？
+food-1,吃飯與購物,1,點餐,Ordering food,5,Amy,Sure. For here or to go?,好的。內用還是外帶？
+food-1,吃飯與購物,1,點餐,Ordering food,6,Ben,"To go, please. How much is it?",外帶，謝謝。多少錢？
+food-1,吃飯與購物,1,點餐,Ordering food,7,Amy,That's eight dollars.,一共八塊。
+food-1,吃飯與購物,1,點餐,Ordering food,8,Ben,Can I pay by card?,可以刷卡嗎？
+food-1,吃飯與購物,1,點餐,Ordering food,9,Amy,Of course.,當然可以。
+food-2,吃飯與購物,3,買外套,Buying a jacket,1,Tina,"Hi, can I help you?",嗨，需要幫忙嗎？
+food-2,吃飯與購物,3,買外套,Buying a jacket,2,Mark,Yes. Do you have this jacket in a smaller size?,對，這件外套有小一點的尺寸嗎？
+food-2,吃飯與購物,3,買外套,Buying a jacket,3,Tina,Let me check. Here you are.,我查一下。在這裡。
+food-2,吃飯與購物,3,買外套,Buying a jacket,4,Mark,Can I try it on?,我可以試穿嗎？
+food-2,吃飯與購物,3,買外套,Buying a jacket,5,Tina,Of course. The mirror is over there.,當然可以，鏡子在那邊。
+food-2,吃飯與購物,3,買外套,Buying a jacket,6,Mark,It fits well. Is it on sale?,很合身。這有打折嗎？
+food-2,吃飯與購物,3,買外套,Buying a jacket,7,Tina,"Yes, it's twenty percent off today.",有，今天打八折。
+food-2,吃飯與購物,3,買外套,Buying a jacket,8,Mark,Great. I'll take it.,太好了，我買了。
+travel-1,交通、問路與旅行,1,問路,Asking for directions,1,Kevin,"Excuse me, where is the train station?",不好意思，火車站在哪裡？
+travel-1,交通、問路與旅行,1,問路,Asking for directions,2,Lisa,Go straight and turn left at the bank.,直走，到銀行左轉。
+travel-1,交通、問路與旅行,1,問路,Asking for directions,3,Kevin,Is it far from here?,離這裡遠嗎？
+travel-1,交通、問路與旅行,1,問路,Asking for directions,4,Lisa,No. It takes about five minutes on foot.,不遠，走路大約五分鐘。
+travel-1,交通、問路與旅行,1,問路,Asking for directions,5,Kevin,Thank you so much!,非常謝謝你！
+travel-1,交通、問路與旅行,1,問路,Asking for directions,6,Lisa,You're welcome. Have a nice day!,不客氣，祝你有美好的一天！
+travel-2,交通、問路與旅行,3,飯店入住,Checking in at a hotel,1,Jack,"Hi, I'd like to check in. My name is Jack Lin.",嗨，我要辦入住，我叫 Jack Lin。
+travel-2,交通、問路與旅行,3,飯店入住,Checking in at a hotel,2,Amy,"Welcome. Let me see. Two nights, right?",歡迎。我看一下，住兩晚，對嗎？
+travel-2,交通、問路與旅行,3,飯店入住,Checking in at a hotel,3,Jack,That's right. Is breakfast included?,對。有含早餐嗎？
+travel-2,交通、問路與旅行,3,飯店入住,Checking in at a hotel,4,Amy,Yes. Breakfast is from seven to ten.,有，早餐是七點到十點。
+travel-2,交通、問路與旅行,3,飯店入住,Checking in at a hotel,5,Jack,Great. What time do we need to check out?,太好了。我們幾點要退房？
+travel-2,交通、問路與旅行,3,飯店入住,Checking in at a hotel,6,Amy,By eleven. Here's your key.,十一點前。這是你的鑰匙。
+travel-2,交通、問路與旅行,3,飯店入住,Checking in at a hotel,7,Jack,Thanks. Could you call a taxi for us tomorrow morning?,謝謝。明天早上可以幫我們叫計程車嗎？
+travel-2,交通、問路與旅行,3,飯店入住,Checking in at a hotel,8,Amy,Of course. What time would you like it?,當然可以。你要幾點的車？
+phone-1,電話、訊息與視訊,1,打電話找人,Calling a friend,1,Tina,"Hello, this is Tina. Can I speak to Jack?",你好，我是 Tina。請問 Jack 在嗎？
+phone-1,電話、訊息與視訊,1,打電話找人,Calling a friend,2,Ben,"Sorry, he's out right now. Can I take a message?",抱歉，他現在不在。要留言嗎？
+phone-1,電話、訊息與視訊,1,打電話找人,Calling a friend,3,Tina,"Yes, please. Could you ask him to call me back?",好，麻煩你。可以請他回電給我嗎？
+phone-1,電話、訊息與視訊,1,打電話找人,Calling a friend,4,Ben,Sure. Does he have your number?,好的。他有你的電話號碼嗎？
+phone-1,電話、訊息與視訊,1,打電話找人,Calling a friend,5,Tina,"Yes, he does. Thank you.",有，謝謝你。
+phone-1,電話、訊息與視訊,1,打電話找人,Calling a friend,6,Ben,No problem. Bye!,不客氣，再見！
+phone-2,電話、訊息與視訊,3,視訊斷線,A video call with problems,1,Mark,Can you hear me?,聽得到我嗎？
+phone-2,電話、訊息與視訊,3,視訊斷線,A video call with problems,2,Lisa,"Yes, but you're breaking up.",聽得到，但你的聲音斷斷續續的。
+phone-2,電話、訊息與視訊,3,視訊斷線,A video call with problems,3,Mark,"Sorry, I have a bad connection. Is this better?",抱歉，我這邊連線不好。現在好一點嗎？
+phone-2,電話、訊息與視訊,3,視訊斷線,A video call with problems,4,Lisa,Much better. Let me share my screen.,好多了。我來分享螢幕。
+phone-2,電話、訊息與視訊,3,視訊斷線,A video call with problems,5,Mark,"Wait, I can't hear you. I think you're on mute.",等一下，我聽不到你。你好像是靜音。
+phone-2,電話、訊息與視訊,3,視訊斷線,A video call with problems,6,Lisa,"Oh, my bad. Can you hear me now?",喔，是我的錯。現在聽得到嗎？
+phone-2,電話、訊息與視訊,3,視訊斷線,A video call with problems,7,Mark,"Yes, loud and clear.",聽得到，非常清楚。
+phone-2,電話、訊息與視訊,3,視訊斷線,A video call with problems,8,Lisa,Great. Let's get started.,太好了，我們開始吧。
+work-1,工作與學習,2,新同事,A new coworker,1,Lisa,"Hi, you must be new here. I'm Lisa.",嗨，你一定是新來的。我是 Lisa。
+work-1,工作與學習,2,新同事,A new coworker,2,Ben,"Hi, Lisa. I'm Ben. Nice to meet you.",嗨，Lisa，我是 Ben，很高興認識你。
+work-1,工作與學習,2,新同事,A new coworker,3,Lisa,How's your first day so far?,第一天到目前為止還好嗎？
+work-1,工作與學習,2,新同事,A new coworker,4,Ben,"So far, so good. Everyone is very friendly.",目前還不錯，大家都很友善。
+work-1,工作與學習,2,新同事,A new coworker,5,Lisa,"If you have any questions, let me know.",有任何問題就告訴我。
+work-1,工作與學習,2,新同事,A new coworker,6,Ben,Thanks. Who is in charge of the schedule?,謝謝。排班表是誰負責的？
+work-1,工作與學習,2,新同事,A new coworker,7,Lisa,Mark is. I'll introduce you to him after lunch.,是 Mark。午餐後我介紹你們認識。
+work-1,工作與學習,2,新同事,A new coworker,8,Ben,That would be great.,那太好了。
+work-2,工作與學習,4,進度落後,Falling behind schedule,1,Kevin,How's the project going?,這個案子進行得怎麼樣？
+work-2,工作與學習,4,進度落後,Falling behind schedule,2,Tina,"To be honest, we're a little behind schedule.",老實說，我們進度有點落後。
+work-2,工作與學習,4,進度落後,Falling behind schedule,3,Kevin,What's the problem?,問題出在哪裡？
+work-2,工作與學習,4,進度落後,Falling behind schedule,4,Tina,We need one more person to help.,我們還需要一個人幫忙。
+work-2,工作與學習,4,進度落後,Falling behind schedule,5,Kevin,Let me run it by my boss.,我去問問我老闆的意見。
+work-2,工作與學習,4,進度落後,Falling behind schedule,6,Tina,Thanks. Please keep me in the loop.,謝謝，有進度請讓我知道。
+work-2,工作與學習,4,進度落後,Falling behind schedule,7,Kevin,"Sure. In the meantime, let's go over the plan again.",好。這段時間我們先把計畫再看一遍。
+work-2,工作與學習,4,進度落後,Falling behind schedule,8,Tina,Good idea. Let's get the ball rolling.,好主意，我們開始動起來吧。
+verbs-1,生活片語動詞,1,早上出門,Getting ready in the morning,1,Mom,"Wake up, Sam! It's seven o'clock.",Sam，起床了！七點了。
+verbs-1,生活片語動詞,1,早上出門,Getting ready in the morning,2,Sam,"Five more minutes, please.",再五分鐘就好。
+verbs-1,生活片語動詞,1,早上出門,Getting ready in the morning,3,Mom,"Hurry up, or you'll miss the bus.",快一點，不然你會錯過公車。
+verbs-1,生活片語動詞,1,早上出門,Getting ready in the morning,4,Sam,"OK, OK. I'm getting up.",好啦好啦，我起來了。
+verbs-1,生活片語動詞,1,早上出門,Getting ready in the morning,5,Mom,Put on your jacket. It's cold today.,穿上外套，今天很冷。
+verbs-1,生活片語動詞,1,早上出門,Getting ready in the morning,6,Sam,"Mom, where are my keys? I can't find them.",媽，我的鑰匙在哪裡？我找不到。
+verbs-1,生活片語動詞,1,早上出門,Getting ready in the morning,7,Mom,Look on the table.,看看桌上。
+verbs-1,生活片語動詞,1,早上出門,Getting ready in the morning,8,Sam,"Found them. Thanks, Mom!",找到了，謝謝媽！
+verbs-2,生活片語動詞,3,週末大掃除,Weekend chores,1,Jack,Let's clean up the house this morning.,我們今天早上來打掃房子吧。
+verbs-2,生活片語動詞,3,週末大掃除,Weekend chores,2,Amy,Can we sleep in a little?,我們可以再多睡一下嗎？
+verbs-2,生活片語動詞,3,週末大掃除,Weekend chores,3,Jack,Come on. Our friends are coming over at noon.,拜託，我們的朋友中午就要來了。
+verbs-2,生活片語動詞,3,週末大掃除,Weekend chores,4,Amy,Fine. I'll take out the trash.,好吧，我去倒垃圾。
+verbs-2,生活片語動詞,3,週末大掃除,Weekend chores,5,Jack,Thanks. And please put away your clothes.,謝謝。也請把你的衣服收好。
+verbs-2,生活片語動詞,3,週末大掃除,Weekend chores,6,Amy,What should we do with these old magazines?,這些舊雜誌要怎麼處理？
+verbs-2,生活片語動詞,3,週末大掃除,Weekend chores,7,Jack,Throw them away.,丟掉吧。
+verbs-2,生活片語動詞,3,週末大掃除,Weekend chores,8,Amy,"OK. After that, let's chill out.",好。弄完之後我們就放鬆一下吧。
+chat-1,聊天常用短語,2,聊週末,Talking about the weekend,1,Amy,How was your weekend?,你週末過得怎樣？
+chat-1,聊天常用短語,2,聊週末,Talking about the weekend,2,Kevin,Pretty good. I went hiking with my brother.,還不錯，我跟我哥哥去爬山。
+chat-1,聊天常用短語,2,聊週末,Talking about the weekend,3,Amy,Nice! Where did you go?,不錯喔！你們去哪裡？
+chat-1,聊天常用短語,2,聊週末,Talking about the weekend,4,Kevin,"A mountain near Taipei. By the way, what about you?",台北附近的一座山。對了，你呢？
+chat-1,聊天常用短語,2,聊週末,Talking about the weekend,5,Amy,I just stayed home and watched movies.,我只是待在家看電影。
+chat-1,聊天常用短語,2,聊週末,Talking about the weekend,6,Kevin,That sounds relaxing.,聽起來很放鬆。
+chat-1,聊天常用短語,2,聊週末,Talking about the weekend,7,Amy,"It was. Anyway, I'm kind of tired today.",是啊。總之，我今天有點累。
+chat-1,聊天常用短語,2,聊週末,Talking about the weekend,8,Kevin,Me too. I can't wait for Friday.,我也是。我等不及星期五了。
+chat-2,聊天常用短語,3,你猜我遇到誰,Guess who I ran into,1,Lisa,Guess who I ran into the other day?,你猜我前幾天巧遇誰？
+chat-2,聊天常用短語,3,你猜我遇到誰,Guess who I ran into,2,Mark,Who?,誰？
+chat-2,聊天常用短語,3,你猜我遇到誰,Guess who I ran into,3,Lisa,"Mr. Chen, our old teacher!",陳老師，我們以前的老師！
+chat-2,聊天常用短語,3,你猜我遇到誰,Guess who I ran into,4,Mark,No way! How is he?,不會吧！他好嗎？
+chat-2,聊天常用短語,3,你猜我遇到誰,Guess who I ran into,5,Lisa,"He's doing well. At first, I didn't know it was him.",他很好。一開始我還沒認出是他。
+chat-2,聊天常用短語,3,你猜我遇到誰,Guess who I ran into,6,Mark,Really? Why not?,真的嗎？為什麼？
+chat-2,聊天常用短語,3,你猜我遇到誰,Guess who I ran into,7,Lisa,"He has long hair now! In the end, he said hi first.",他現在留長頭髮了！最後是他先跟我打招呼的。
+chat-2,聊天常用短語,3,你猜我遇到誰,Guess who I ran into,8,Mark,"That's funny. Speaking of old friends, how's Kevin?",好好笑。說到老朋友，Kevin 最近好嗎？
+chat-2,聊天常用短語,3,你猜我遇到誰,Guess who I ran into,9,Lisa,"That reminds me, he's getting married next month!",這讓我想起來，他下個月要結婚了！

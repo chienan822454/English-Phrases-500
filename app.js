@@ -1,9 +1,11 @@
 /* 日常英語片語 500
    依常用英文 5000 字整理的日常對話片語 App（純 JavaScript，可離線）。
-   段落：1 版本與工具 2 學習紀錄 3 發音與跟讀 4 今日 5 學習卡片 6 片語清單 7 測驗 8 進度與設定 9 啟動 */
+   段落：1 版本與工具 2 學習紀錄 3 發音、語音辨識與評分 4 今日 5 學習卡片（看英文想中文、看中文說英文）
+         6 片語清單 7 測驗 8 日常對話 Role Play 9 聽力自動播放 10 進度與設定 11 啟動與更新 */
 'use strict';
 /* ---------- 1 版本與工具 ---------- */
-const APP_VERSION='1.1.0';
+const APP_VERSION='1.2.0';
+const WHATSNEW='🎭 日常對話 Role Play、🎤 看中文說英文、🎧 聽力自動播放';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -11,18 +13,24 @@ const pad=n=>String(n).padStart(2,'0');
 const dstr=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const today=()=>dstr(new Date());
 const addDays=(s,n)=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return dstr(d)};
-function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2200)}
+function toast(m,ms){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms||2200)}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* 資料：PH 每筆 [id, 情境, 級別, 片語, 中文, 例句, 例句中文, 5000 字以外的字] */
 const P=window.PH.map(r=>({id:r[0],c:r[1],lv:r[2],p:r[3],zh:r[4],ex:r[5],exz:r[6],o:r[7]}));
 const BYID=Object.fromEntries(P.map(x=>[x.id,x]));
 const LV=window.LEVELS,CAT=Object.fromEntries(window.CATS.map(c=>[c.id,c]));
 const lvTag=n=>`<span class="lv lv${n}">${LV[n-1].zh}</span>`;
+/* 日常對話：{id, c 情境, lv 級別, t 中文標題, te 英文標題, r 角色名[A,B], l 台詞[[0=A／1=B, 英文, 中文]], ph 用到的片語編號} */
+const DLG=window.DIALOGS||[],DBYID=Object.fromEntries(DLG.map(d=>[d.id,d]));
+/* 共用的全螢幕畫面（學習卡片、測驗、對話、聽力播放）：開新的之前先停掉朗讀和錄音 */
+function openOverlay(){stopAll();$('#study').hidden=false;document.body.style.overflow='hidden';$('#study').scrollTop=0}
+function closeOverlay(){stopAll();$('#study').hidden=true;document.body.style.overflow='';render()}
 /* ---------- 2 學習紀錄（只存在這支手機的瀏覽器） ---------- */
 const KEY='phrases500v1';
 const IV=[0,1,2,4,7,15,30,60,120];  /* 級數 0–8 的複習間隔（天） */
 const KNOWN_STAGE=5;                /* 級數 5 以上＝已會 */
 let store=load();
-function blank(){return{v:1,s:{},fav:[],days:{},quiz:[],set:{lv:1,newN:10,rate:0.9,fs:17,theme:'auto'}}}
+function blank(){return{v:1,s:{},fav:[],days:{},quiz:[],dlg:{},lastVer:'',set:{lv:1,newN:10,rate:0.9,fs:17,theme:'auto',speakReview:true,dlgDiff:'en',lsZh:true,lsEx:true,lsRep:1}}}
 function load(){try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.v===1){const b=blank();o.set=Object.assign(b.set,o.set||{});return Object.assign(b,o)}}catch(e){}return blank()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){toast('⚠️ 無法儲存學習紀錄')}}
 const rec=id=>store.s[id];
@@ -36,32 +44,77 @@ function grade(id,ok){
 }
 function markKnown(id,on){if(on){store.s[id]=Object.assign(rec(id)||{n:0,ok:0,ng:0},{st:KNOWN_STAGE+1,due:addDays(today(),IV[KNOWN_STAGE+1])})}else delete store.s[id];save()}
 function toggleFav(id){const i=store.fav.indexOf(id);i<0?store.fav.push(id):store.fav.splice(i,1);save()}
+function addPractice(n){store.days[today()]=(store.days[today()]||0)+n;save()}
 function streak(){let n=0,d=today();if(!store.days[d])d=addDays(d,-1);while(store.days[d]){n++;d=addDays(d,-1)}return n}
-/* ---------- 3 發音與跟讀 ---------- */
-let voice=null;
-function pickVoice(){const v=speechSynthesis.getVoices();voice=v.find(x=>/en[-_]US/i.test(x.lang)&&/natural|google|samantha|aria|jenny/i.test(x.name))||v.find(x=>/en[-_]US/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang))||null}
+/* ---------- 3 發音、語音辨識與評分 ---------- */
+let voice=null,voice2=null,zhVoice=null;
+function pickVoice(){
+  const v=speechSynthesis.getVoices(),en=v.filter(x=>/^en[-_]US/i.test(x.lang));
+  voice=en.find(x=>/natural|google|samantha|aria|jenny/i.test(x.name))||en[0]||v.find(x=>/^en/i.test(x.lang))||null;
+  /* 對話的另一個角色：換一個英文聲音（沒有的話用同一個聲音、音調高一點） */
+  voice2=en.find(x=>x!==voice&&/guy|davis|daniel|alex|fred|male|google us english/i.test(x.name))||en.find(x=>x!==voice)||null;
+  zhVoice=v.find(x=>/^zh[-_]TW/i.test(x.lang))||v.find(x=>/^(zh[-_]HK|yue)/i.test(x.lang))||v.find(x=>/^(zh|cmn)/i.test(x.lang))||null;
+}
 if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
 function speak(text,slow){
   if(!('speechSynthesis' in window)){toast('這個瀏覽器不支援朗讀');return}
   speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text.replace(/…/g,''));
   u.lang='en-US';if(voice)u.voice=voice;u.rate=slow?0.65:store.set.rate;try{speechSynthesis.speak(u)}catch(e){}
 }
+/* 念完才繼續（對話、聽力播放用）；有些瀏覽器不會通知念完，所以也用時間上限 */
+function speakP(text,o={}){return new Promise(res=>{
+  if(!('speechSynthesis' in window)){res();return}
+  const zh=o.lang==='zh',txt=String(text).replace(/…/g,'');
+  const u=new SpeechSynthesisUtterance(txt);u.lang=zh?'zh-TW':'en-US';
+  const vv=zh?zhVoice:(o.voice||voice);if(vv)u.voice=vv;
+  u.rate=o.rate||(zh?1:store.set.rate);if(o.pitch)u.pitch=o.pitch;
+  let done=false;const fin=()=>{if(!done){done=true;clearTimeout(t);res()}};
+  const t=setTimeout(fin,1500+txt.length*(zh?280:110)/u.rate);
+  u.onend=fin;u.onerror=fin;
+  try{speechSynthesis.speak(u)}catch(e){fin()}
+})}
+function stopSpeak(){try{speechSynthesis.cancel()}catch(e){}}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let recNow=null;
+/* 錄一次音，回傳辨識出的幾種可能（最多 3 種） */
+function recognize(){return new Promise((res,rej)=>{
+  if(!SR){rej('unsupported');return}
+  stopSpeak();stopRec();
+  const r=new SR();r.lang='en-US';r.interimResults=false;r.maxAlternatives=3;recNow=r;
+  let got=false;
+  r.onresult=e=>{got=true;res([...e.results[0]].map(a=>a.transcript))};
+  r.onerror=e=>{if(!got){got=true;rej(e.error||'error')}};
+  r.onend=()=>{if(recNow===r)recNow=null;if(!got){got=true;rej('no-speech')}};
+  try{r.start()}catch(e){got=true;rej('busy')}
+})}
+function stopRec(){const r=recNow;recNow=null;try{r&&r.abort()}catch(e){}}
+const recErr=e=>e==='not-allowed'||e==='service-not-allowed'?'請允許這個網站使用麥克風。':e==='unsupported'?'這個瀏覽器不支援語音辨識（可用 Chrome 或 Safari）。':'沒有聽清楚，請再按一次 🎤';
 const words=s=>s.toLowerCase().replace(/[’]/g,"'").match(/[a-z']+/g)||[];
-function listen(target,box){
-  if(!SR){box.innerHTML='這個瀏覽器不支援語音辨識（可用 Chrome 或 Safari）。';return}
-  const r=new SR();r.lang='en-US';r.interimResults=false;r.maxAlternatives=3;
-  box.textContent='🎤 請說：'+target;
-  r.onresult=e=>{
-    const alts=[...e.results[0]].map(a=>a.transcript);const heard=new Set(alts.flatMap(words));
-    const tw=target.split(/\s+/);let hit=0;
-    const html=tw.map(w=>{const k=words(w)[0];if(!k)return esc(w);const ok=heard.has(k);if(ok)hit++;return`<span class="${ok?'hit':'miss'}">${esc(w)}</span>`}).join(' ');
-    const sc=Math.round(hit/Math.max(1,tw.filter(w=>words(w)[0]).length)*100);
-    box.innerHTML=`${sc>=80?'👍':'💪'} ${sc} 分：${html}<br><small class="muted">聽到：${esc(alts[0])}</small>`;
-  };
-  r.onerror=e=>{box.textContent=e.error==='not-allowed'?'請允許使用麥克風。':'沒有聽清楚，請再試一次。'};
-  try{r.start()}catch(e){box.textContent='請再按一次 🎤'}
+/* 評分用：縮寫展開、數字轉成英文字（I'm＝I am、7＝seven），辨識結果和原句寫法不同也算對 */
+const CONTR={"i'm":"i am","you're":"you are","we're":"we are","they're":"they are","he's":"he is","she's":"she is","it's":"it is","that's":"that is","what's":"what is","how's":"how is","who's":"who is","where's":"where is","there's":"there is","here's":"here is","let's":"let us","i'll":"i will","you'll":"you will","we'll":"we will","it'll":"it will","he'll":"he will","she'll":"she will","they'll":"they will","i'd":"i would","you'd":"you would","we'd":"we would","i've":"i have","you've":"you have","we've":"we have","they've":"they have","don't":"do not","doesn't":"does not","didn't":"did not","can't":"can not","cannot":"can not","won't":"will not","isn't":"is not","aren't":"are not","wasn't":"was not","weren't":"were not","couldn't":"could not","shouldn't":"should not","wouldn't":"would not","haven't":"have not","hasn't":"has not","ok":"okay"};
+const NUMW={0:'zero',1:'one',2:'two',3:'three',4:'four',5:'five',6:'six',7:'seven',8:'eight',9:'nine',10:'ten',11:'eleven',12:'twelve',15:'fifteen',20:'twenty',30:'thirty',50:'fifty',100:'hundred'};
+function normWords(s){
+  s=String(s).toLowerCase().replace(/[’‘]/g,"'").replace(/\$(\d+)/g,'$1 dollars').replace(/%/g,' percent').replace(/(\d+):00/g,"$1 o'clock").replace(/\d+/g,n=>NUMW[+n]||n);
+  const out=[];(s.match(/[a-z0-9']+/g)||[]).forEach(w=>{w=w.replace(/^'+|'+$/g,'');if(!w)return;const c=CONTR[w];if(c)out.push(...c.split(' '));else if(/'s$/.test(w))out.push(w.slice(0,-2));else out.push(w)});
+  return out;
 }
+/* 分數＝原句的字有幾成被聽到（不管順序）；html 把聽到的字標綠色、沒聽到的標紅色 */
+function scoreSpeech(target,alts){
+  const tw=normWords(target).filter(w=>w!=='someone'&&w!=='something');
+  const heard=new Set(alts.flatMap(normWords));
+  const hit=tw.filter(w=>heard.has(w)).length,score=tw.length?Math.round(hit/tw.length*100):0;
+  const html=String(target).split(/\s+/).map(w=>{const ks=normWords(w);if(!ks.length)return esc(w);return`<span class="${ks.every(k=>heard.has(k))?'hit':'miss'}">${esc(w)}</span>`}).join(' ');
+  return{score,html,heard:alts[0]||''};
+}
+const scoreLine=r=>`${r.score>=80?'👍':'💪'} ${r.score} 分：${r.html}<br><small class="muted">聽到：${esc(r.heard)}</small>`;
+/* 🎤 跟著說（看著句子念） */
+function listen(target,box,cb){
+  if(!SR){box.textContent=recErr('unsupported');return}
+  box.textContent='🎤 請說：'+target;
+  recognize().then(alts=>{const r=scoreSpeech(target,alts);box.innerHTML=scoreLine(r);cb&&cb(r)}).catch(e=>{box.textContent=recErr(e)});
+}
+/* 提示：每個字只留第一個字母（by the way → b_ t__ w__） */
+const hintOf=t=>String(t).replace(/[A-Za-z]+/g,w=>w[0]+'_'.repeat(w.length-1));
 /* 片語卡的字：每個字在 5000 字的排名 */
 function wordChips(x,text){
   const seen=new Set();
@@ -94,9 +147,12 @@ function renderToday(){
   <div class="card"><h2>今天的學習</h2>
    <div class="kpis"><div><b>${due.length}</b><span>待複習</span></div><div><b>${nq.length}</b><span>新片語</span></div><div><b>${done}</b><span>今天已練</span></div></div>
    <p></p><button class="btn pri big" id="goStudy" ${due.length+nq.length?'':'disabled'}>▶ 開始今天的學習</button>
-   ${due.length+nq.length?'':'<p class="muted">🎉 今天的份都完成了！可以去「🎯 測驗」再練練。</p>'}
-   ${nq.length===0&&lvStats(0).learn<P.length?'':''}
+   ${due.length+nq.length?'':'<p class="muted">🎉 今天的份都完成了！可以做口說練習、對話練習，或去「🎯 測驗」再練練。</p>'}
+   ${store.set.speakReview?'<p class="muted">複習的片語會先給你看中文，請用 🎤 說出英文。</p>':''}
+   <div class="grid2"><button class="btn big" id="goSpeak" ${tot.learn?'':'disabled'}>🎤 口說練習</button><button class="btn big" id="goListen">🎧 聽力播放</button></div>
+   ${tot.learn?'':'<p class="muted">學過片語之後，就能做「看中文說英文」的口說練習。</p>'}
   </div>
+  ${dlgCard()}
   <div class="card"><h2>你的片語進度：${tot.learn} / ${P.length}</h2>
    <div class="bar"><i style="width:${tot.learn/P.length*100}%"></i></div>
    <p class="muted">下一個目標：學完 ${next[0]} 個（${next[1]}）→ ${next[2]}。</p>
@@ -105,44 +161,84 @@ function renderToday(){
   <div class="card"><h2>🔥 連續學習 ${streak()} 天</h2><p class="muted">每天 ${store.set.newN} 個新片語，約 ${Math.ceil(P.length/store.set.newN)} 天學完 ${P.length} 個；複習會依記憶情況自動排程（最長 120 天）。</p></div>`;
   $$('#lvPick .chip').forEach(b=>b.onclick=()=>{store.set.lv=+b.dataset.lv;save();renderToday()});
   $('#goStudy').onclick=()=>startStudy([...due.map(x=>x.id),...nq.map(x=>x.id)],nq.map(x=>x.id));
+  $('#goSpeak').onclick=()=>startStudy(speakIds(20),[],{speak:true});
+  $('#goListen').onclick=()=>startListen(todayListenIds(),'今天的片語');
+  const dg=$('#goDlg');if(dg)dg.onclick=()=>openDlg(dg.dataset.id);
 }
-/* ---------- 5 學習卡片 ---------- */
+/* 口說練習：先練到期的，再練最不熟的（級數低、答錯多） */
+function speakIds(n){
+  const learned=P.filter(x=>rec(x.id)),due=learned.filter(x=>isDue(x.id));
+  const rest=learned.filter(x=>!isDue(x.id)).sort((a,b)=>(rec(a.id).st-rec(b.id).st)||(rec(b.id).ng-rec(a.id).ng));
+  return [...due,...rest].slice(0,n).map(x=>x.id);
+}
+/* 聽力播放：今天要複習和要學的；都做完了就播學過的（隨機 30 個）；還沒學過就播目前級別的前 20 個 */
+function todayListenIds(){
+  const ids=[...dueList().map(x=>x.id),...newQueue(store.set.lv).slice(0,store.set.newN).map(x=>x.id)];
+  if(ids.length)return ids;
+  const learned=P.filter(x=>rec(x.id));
+  return learned.length?shuffle(learned).slice(0,30).map(x=>x.id):newQueue(store.set.lv).slice(0,20).map(x=>x.id);
+}
+/* 今日頁的對話推薦：還沒練過（或還沒到 80 分）的對話，先挑目前級別以內、級別低的 */
+function dlgCard(){
+  if(!DLG.length)return'';
+  const ok=d=>(store.dlg[d.id]||{}).best>=80;
+  const cand=DLG.filter(d=>!ok(d)).sort((a,b)=>((a.lv>store.set.lv)-(b.lv>store.set.lv))||a.lv-b.lv);
+  const done=DLG.filter(ok).length,d=cand[0];
+  return`<div class="card"><h2>🎭 對話練習</h2><p class="muted">已經練好 ${done} / ${DLG.length} 段（80 分以上）。</p>${d?`<button class="dl" id="goDlg" data-id="${d.id}">${lvTag(d.lv)} ${CAT[d.c].icon} <b>${esc(d.t)}</b> <span class="muted">${esc(d.te)}</span><span class="dlst">去練習 ▶</span></button>`:'<p>🎉 全部的對話都練到 80 分以上了！</p>'}</div>`;
+}
+/* ---------- 5 學習卡片 ----------
+   新片語：先看英文想中文。複習：設定「看中文說英文」時先看中文，用 🎤 說出英文（口說練習一律這樣）。 */
 let S=null;
-function startStudy(ids,newIds){
-  if(!ids.length)return;
-  S={q:ids.slice(),nw:new Set(newIds||[]),again:{},done:0,ok:0,total:ids.length,flip:false};
-  $('#study').hidden=false;document.body.style.overflow='hidden';drawCard();
+function startStudy(ids,newIds,opt={}){
+  if(!ids.length)return toast('沒有可以練習的片語');
+  openOverlay();
+  S={q:ids.slice(),nw:new Set(newIds||[]),again:{},done:0,ok:0,total:ids.length,flip:false,speak:opt.speak||null,res:null,hint:false};
+  drawCard();
 }
-function endStudy(){speechSynthesis&&speechSynthesis.cancel();$('#study').hidden=true;document.body.style.overflow='';S=null;render()}
+function endStudy(){S=null;closeOverlay()}
+const speakMode=id=>!!S&&!S.nw.has(id)&&(S.speak===true||(S.speak===null&&store.set.speakReview));
 function drawCard(){
   const el=$('#study');
   if(!S.q.length){el.innerHTML=`<div class="in"><div class="card" style="text-align:center"><h2>🎉 完成！</h2><p>這次練了 ${S.done} 張卡片，記住 ${S.ok} 個。</p><button class="btn pri big" id="stEnd">回到今日</button></div></div>`;$('#stEnd').onclick=endStudy;return}
-  const x=BYID[S.q[0]],isNew=S.nw.has(x.id);
-  el.innerHTML=`<div class="in">
-   <div class="qhead"><button class="btn sm" id="stX">✕ 結束</button><span class="muted">剩 ${S.q.length} 張</span></div>
-   <div class="fc" id="fc">
-    <div>${lvTag(x.lv)} <span class="muted">${CAT[x.c].icon} ${CAT[x.c].zh}${isNew?'・🆕 新片語':'・🔁 複習'}</span></div>
-    <div class="en">${esc(x.p)}</div>
+  const x=BYID[S.q[0]],isNew=S.nw.has(x.id),sp=speakMode(x.id);
+  const head=`<div>${lvTag(x.lv)} <span class="muted">${CAT[x.c].icon} ${CAT[x.c].zh}${isNew?'・🆕 新片語':sp?'・🎤 看中文說英文':'・🔁 複習'}</span></div>`;
+  let front;
+  if(sp&&!S.flip){
+    front=`${head}<div class="zh big">${esc(x.zh)}</div><div class="muted">例：${esc(x.exz)}</div>
+     <div class="hintline">${S.hint?esc(hintOf(x.p)):'&nbsp;'}</div>
+     <div class="row center">${SR?'<button class="btn pri" data-a="sayen">🎤 說出英文</button>':''}<button class="btn sm" data-a="hint">💡 提示</button></div>
+     <div class="say" id="say">${SR?'':'這個瀏覽器不支援語音辨識：先在心裡說出英文，再按「看答案」。'}</div>`;
+  }else{
+    front=`${head}<div class="en">${esc(x.p)}</div>
     <div><button class="ib" data-a="say" aria-label="發音">🔊</button><button class="ib" data-a="slow" aria-label="慢速">🐢</button></div>
     ${S.flip?`<div class="zh">${esc(x.zh)}</div>
+     ${S.res?`<div class="say">🎤 你說的：${scoreLine(S.res)}</div>`:''}
      <div class="ex" style="text-align:left">${esc(x.ex)} <button class="ib" data-a="ex" aria-label="念例句">💬</button><button class="ib" data-a="exs" aria-label="慢速例句">🐢</button><br><small>${esc(x.exz)}</small></div>
      <div class="wd">${wordChips(x,x.p)}</div>
      <div><button class="btn sm" data-a="mic">🎤 跟著說</button><div class="say" id="say"></div></div>`
-     :`<div class="tap">先想想中文意思，再按「看答案」</div>`}
-   </div>
-   ${S.flip?`<div class="grid2"><button class="btn big" id="stNo">✗ 還不熟</button><button class="btn pri big" id="stOk">✓ 記住了</button></div>`
-     :`<div style="margin-top:12px"><button class="btn pri big" id="stFlip">看答案</button></div>`}
+     :`<div class="tap">先想想中文意思，再按「看答案」</div>`}`;
+  }
+  const sug=S.res?(S.res.score>=80?'ok':'no'):'';
+  el.innerHTML=`<div class="in">
+   <div class="qhead"><button class="btn sm" id="stX">✕ 結束</button><span class="muted">剩 ${S.q.length} 張</span></div>
+   <div class="fc" id="fc">${front}</div>
+   ${S.flip?`<div class="grid2"><button class="btn big ${sug==='no'?'warn':''}" id="stNo">✗ 還不熟</button><button class="btn big ${sug==='no'?'':'pri'}" id="stOk">✓ 記住了</button></div>
+     ${S.res?`<p class="muted center">${S.res.score>=80?'說得很好，建議按「✓ 記住了」。':'還不太熟，建議按「✗ 還不熟」，等一下會再出現。'}</p>`:''}`
+     :`<div style="margin-top:12px"><button class="btn ${sp?'':'pri'} big" id="stFlip">看答案</button></div>`}
   </div>`;
   $('#stX').onclick=endStudy;
   $$('#fc [data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;
-    if(a==='say')speak(x.p);else if(a==='slow')speak(x.p,1);else if(a==='ex')speak(x.ex);else if(a==='exs')speak(x.ex,1);else if(a==='mic')listen(x.ex,$('#say'))});
+    if(a==='say')speak(x.p);else if(a==='slow')speak(x.p,1);else if(a==='ex')speak(x.ex);else if(a==='exs')speak(x.ex,1);
+    else if(a==='mic')listen(x.ex,$('#say'));
+    else if(a==='hint'){S.hint=true;drawCard()}
+    else if(a==='sayen'){const box=$('#say');box.textContent='🎤 請用英文說出來…';
+      recognize().then(alts=>{if(!S||S.q[0]!==x.id)return;S.res=scoreSpeech(x.p,alts);S.flip=true;drawCard();speak(x.p)}).catch(e=>{box.textContent=recErr(e)})}});
   if(!S.flip){$('#stFlip').onclick=()=>{S.flip=true;drawCard();speak(x.p)};if(isNew)speak(x.p)}
-  else{
-    $('#stOk').onclick=()=>answer(true);$('#stNo').onclick=()=>answer(false);
-  }
+  else{$('#stOk').onclick=()=>answer(true);$('#stNo').onclick=()=>answer(false)}
 }
 function answer(ok){
-  const id=S.q.shift();S.flip=false;S.done++;
+  stopRec();
+  const id=S.q.shift();S.flip=false;S.res=null;S.hint=false;S.done++;
   if(ok){S.ok++;grade(id,true)}
   else{grade(id,false);S.again[id]=(S.again[id]||0)+1;if(S.again[id]<=2)S.q.splice(Math.min(S.q.length,3),0,id)}
   drawCard();
@@ -164,12 +260,13 @@ function renderList(){
      <div class="chips" id="flv"><button class="chip on" data-lv="0">全部</button>${LV.map(l=>`<button class="chip" data-lv="${l.n}">${l.zh}</button>`).join('')}</div>
      <div class="row"><select id="fc_" aria-label="情境"><option value="">全部情境</option>${window.CATS.map(c=>`<option value="${c.id}">${c.icon} ${c.zh}</option>`).join('')}</select>
      <select id="fst" aria-label="狀態"><option value="">全部狀態</option><option value="new">未學</option><option value="learn">學習中</option><option value="known">已會</option><option value="due">待複習</option><option value="fav">⭐ 收藏</option></select></div>
-     <div class="row" style="margin-top:8px"><span class="muted" id="fcount"></span><button class="btn sm" id="fstudy" style="margin-left:auto">▶ 練習這些</button></div></div>
+     <div class="row" style="margin-top:8px"><span class="muted" id="fcount"></span><button class="btn sm" id="flisten" style="margin-left:auto">🎧 播放這些</button><button class="btn sm" id="fstudy">▶ 練習這些</button></div></div>
      <div id="phRows"></div>`;
     $('#fq').oninput=e=>{F.q=e.target.value;F.shown=40;drawRows()};
     $$('#flv .chip').forEach(b=>b.onclick=()=>{F.lv=+b.dataset.lv;F.shown=40;$$('#flv .chip').forEach(c=>c.classList.toggle('on',c===b));drawRows()});
     $('#fc_').onchange=e=>{F.c=e.target.value;F.shown=40;drawRows()};
     $('#fst').onchange=e=>{F.st=e.target.value;F.shown=40;drawRows()};
+    $('#flisten').onclick=()=>{const a=filtered();if(!a.length)return toast('這個範圍沒有片語');startListen(a.slice(0,100).map(x=>x.id),'片語清單')};
     $('#fstudy').onclick=()=>{const a=filtered();if(!a.length)return toast('這個範圍沒有片語');const ids=shuffle(a).slice(0,20).map(x=>x.id);startStudy(ids,ids.filter(i=>!rec(i)))};
     $('#phRows').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;const id=+b.closest('.ph').dataset.id,x=BYID[id],a=b.dataset.a;
       if(a==='say')speak(x.p);else if(a==='ex')speak(x.ex);else if(a==='slow')speak(x.ex,1);
@@ -225,6 +322,7 @@ function startQuiz(){
   const learned=shuffle(pool.filter(x=>rec(x.id))),fresh=shuffle(pool.filter(x=>!rec(x.id)));
   const items=learned.concat(fresh).slice(0,QSET.n);
   const types=Object.keys(QT);
+  openOverlay();
   Q={items:shuffle(items).map((x,i)=>{let t=QSET.type==='mix'?types[i%types.length]:QSET.type;const cz=t==='cloze'?clozeOf(x):null;if(t==='cloze'&&!cz)t='zh';return{x,t,cz}}),i:0,ok:0,wrong:[]};
   drawQ();
 }
@@ -235,13 +333,13 @@ function opts(x){
   return shuffle([x,...pick]);
 }
 function drawQ(){
-  const el=$('#study');el.hidden=false;document.body.style.overflow='hidden';
+  const el=$('#study');
   if(Q.i>=Q.items.length){
     store.quiz.push({d:today(),lv:QSET.lvs.slice().sort(),n:Q.items.length,ok:Q.ok});store.quiz=store.quiz.slice(-50);save();
     el.innerHTML=`<div class="in"><div class="card" style="text-align:center"><h2>測驗結果：${Q.ok} / ${Q.items.length}</h2>
      ${Q.wrong.length?`<p class="muted">答錯的片語已排進今天的複習：</p>${Q.wrong.map(x=>`<p>${lvTag(x.lv)} <b>${esc(x.p)}</b> ${esc(x.zh)}</p>`).join('')}`:'<p>💯 全部答對！</p>'}
      <button class="btn pri big" id="qEnd">完成</button></div></div>`;
-    $('#qEnd').onclick=()=>{el.hidden=true;document.body.style.overflow='';Q=null;render()};return}
+    $('#qEnd').onclick=()=>{Q=null;closeOverlay()};return}
   const it=Q.items[Q.i],x=it.x,o=opts(x);
   let ask='',lab=y=>esc(y.p);
   if(it.t==='en'){ask=`<div class="qtext">${esc(x.p)} <button class="ib" id="qSay">🔊</button></div>`;lab=y=>esc(y.zh)}
@@ -250,7 +348,7 @@ function drawQ(){
   else{ask=`<div class="qtext"><button class="btn" id="qSay">🔊 再聽一次</button></div>`}
   el.innerHTML=`<div class="in"><div class="qhead"><button class="btn sm" id="qX">✕ 結束</button><span class="muted">第 ${Q.i+1} / ${Q.items.length} 題・${QT[it.t]}</span></div>
    <div class="card">${lvTag(x.lv)}${ask}</div><div id="qOpts">${o.map(y=>`<button class="opt" data-id="${y.id}">${lab(y)}</button>`).join('')}</div><div id="qNext"></div></div>`;
-  $('#qX').onclick=()=>{el.hidden=true;document.body.style.overflow='';Q=null;render()};
+  $('#qX').onclick=()=>{Q=null;closeOverlay()};
   const sb=$('#qSay');if(sb)sb.onclick=()=>speak(x.p);
   if(it.t==='listen'||it.t==='en')speak(x.p);
   $$('#qOpts .opt').forEach(b=>b.onclick=()=>{
@@ -263,7 +361,128 @@ function drawQ(){
     if(it.t!=='listen')speak(x.p);
   });
 }
-/* ---------- 8 進度與設定 ---------- */
+/* ---------- 8 日常對話 Role Play ----------
+   🎧 聽整段：兩個角色輪流念。🎭 Role Play：選一個角色，對方的台詞 App 念，輪到你時按 🎤 說出來（看英文念／看提示說／只看中文說）。
+   store.dlg[對話編號]={best 最佳平均分數, last 最後練習日, n 次數} */
+let D=null;
+const DIFF={en:'看英文念',hint:'看提示說',zh:'只看中文說'};
+function renderDlg(){
+  const pg=$('#pg-dlg'),best=id=>(store.dlg[id]||{}).best;
+  pg.innerHTML=`<div class="card"><h2>🎭 日常對話</h2><p class="muted">${DLG.length} 段短對話。先「🎧 聽整段」，再選一個角色 Role Play：對方的台詞 App 會念，輪到你時按 🎤 說出來。平均 80 分以上算練好。</p></div>`+
+   window.CATS.map(c=>{const ds=DLG.filter(d=>d.c===c.id);return ds.length?`<div class="card"><h2>${c.icon} ${c.zh}</h2>${ds.map(d=>{const b=best(d.id);return`<button class="dl" data-id="${d.id}">${lvTag(d.lv)} <b>${esc(d.t)}</b> <span class="muted">${esc(d.te)}</span><span class="dlst">${b==null?'未練習':(b>=80?'✅ ':'')+'最佳 '+b+' 分'}</span></button>`}).join('')}</div>`:''}).join('');
+  $$('#pg-dlg .dl').forEach(b=>b.onclick=()=>openDlg(b.dataset.id));
+}
+function openDlg(id){const d=DBYID[id];if(!d)return;openOverlay();D={d,mode:'view',me:0,i:-1,sc:[],tok:0,zh:true,res:null};drawDlg()}
+const lineVoice=who=>who===0?{voice}:{voice:voice2||voice,pitch:voice2?1:1.25};
+function drawDlg(){
+  const d=D.d,el=$('#study'),role=D.mode==='role',diff=store.set.dlgDiff;
+  const lines=d.l.map(([who,en,zh],i)=>{
+    const mine=role&&who===D.me,cur=i===D.i,pending=role&&i>=D.i;
+    let txt=esc(en);
+    if(mine&&pending)txt=diff==='en'?esc(en):diff==='hint'?esc(hintOf(en)):'<span class="muted">（用英文說出來）</span>';
+    else if(role&&who!==D.me&&i>D.i)txt='…';
+    const sc=role&&D.sc[i]!=null?`<span class="badge ${D.sc[i]>=80?'good':''}">${D.sc[i]} 分</span>`:'';
+    const hidden=role&&who!==D.me&&i>D.i;  /* 對方還沒說的台詞：英文和中文都先不顯示 */
+    const showZh=!hidden&&(D.zh||(mine&&pending&&diff==='zh'));
+    return`<div class="bub ${who?'br':'bl'} ${cur?'cur':''}" data-i="${i}"><small class="who">${esc(d.r[who])}${mine?'（你）':''}</small> ${sc}<div class="en">${txt} ${!pending||!role?`<button class="ib" data-a="line" data-i="${i}" aria-label="念這句">🔊</button>`:''}</div>${showZh?`<div class="zh">${esc(zh)}</div>`:''}</div>`}).join('');
+  let panel='';
+  if(role&&D.i>=0&&D.i<d.l.length&&d.l[D.i][0]===D.me){
+    panel=`<div class="turn"><b>輪到你（${esc(d.r[D.me])}）</b> <span class="muted">${DIFF[diff]}</span>
+      <div class="say" id="dSay">${D.res?scoreLine(D.res):''}</div>
+      <div class="row center">${SR?`<button class="btn pri" id="dMic">🎤 ${D.res?'再說一次':'說出來'}</button>`:''}<button class="btn" id="dNext">${D.res||!SR?'下一句 ▶':'跳過'}</button></div>
+      ${SR?'':'<p class="muted">這個瀏覽器不支援語音辨識：自己念出來，再按「下一句」。</p>'}</div>`;
+  }
+  const end=D.mode==='done'?(()=>{const v=D.sc.filter(x=>x!=null),avg=v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null;return`<div class="card center" id="dEnd"><h2>${avg==null?'練完了！':`🎉 完成！平均 ${avg} 分`}</h2><p class="muted">${avg==null?'':avg>=80?'說得很好！可以換角色再練一次。':'再練一次，或先「🎧 聽整段」跟著念。'}</p><div class="row center"><button class="btn pri" id="dAgain">🔁 再練一次</button><button class="btn" id="dSwap">🔄 換角色</button><button class="btn" id="dBack">回列表</button></div></div>`})():'';
+  el.innerHTML=`<div class="in">
+   <div class="qhead"><button class="btn sm" id="dX">✕ 返回</button><span class="muted">${lvTag(d.lv)} ${CAT[d.c].icon} ${esc(CAT[d.c].zh)}</span></div>
+   <div class="card"><h2>${esc(d.t)} <small class="muted">${esc(d.te)}</small></h2>
+    <div class="row">${D.mode==='listen'||role?`<button class="btn" id="dStop">⏹ 停止</button>`:`<button class="btn" id="dListen">🎧 聽整段</button><button class="btn pri" id="dRole0">🎭 我演 ${esc(d.r[0])}</button><button class="btn pri" id="dRole1">🎭 我演 ${esc(d.r[1])}</button>`}</div>
+    <div class="row" style="margin-top:8px"><label>輪到我時 <select id="dDiff">${Object.entries(DIFF).map(([k,v])=>`<option value="${k}" ${diff===k?'selected':''}>${v}</option>`).join('')}</select></label><label><input type="checkbox" id="dZh" ${D.zh?'checked':''}> 顯示中文</label></div></div>
+   ${end}
+   <div class="lines">${lines}</div>
+   ${panel}
+   ${d.ph.length?`<div class="card"><h2>本段用到的片語</h2><div class="chips">${d.ph.map(id=>`<button class="chip" data-ph="${id}">${esc(BYID[id].p)}</button>`).join('')}</div></div>`:''}
+  </div>`;
+  $('#dX').onclick=()=>{D=null;closeOverlay()};
+  const on=(id,f)=>{const b=$('#'+id);if(b)b.onclick=f};
+  on('dListen',playDlg);on('dRole0',()=>startRole(0));on('dRole1',()=>startRole(1));
+  on('dStop',()=>{D.tok++;stopSpeak();stopRec();D.mode='view';D.i=-1;D.res=null;drawDlg()});
+  on('dMic',dlgMic);on('dNext',dlgNext);
+  on('dAgain',()=>startRole(D.me));on('dSwap',()=>startRole(1-D.me));on('dBack',()=>{D=null;closeOverlay();go('dlg')});
+  $('#dDiff').onchange=e=>{store.set.dlgDiff=e.target.value;save();drawDlg()};
+  $('#dZh').onchange=e=>{D.zh=e.target.checked;drawDlg()};
+  $$('#study [data-a="line"]').forEach(b=>b.onclick=()=>{const [who,en]=d.l[+b.dataset.i];stopSpeak();speakP(en,lineVoice(who))});
+  $$('#study [data-ph]').forEach(b=>b.onclick=()=>{const x=BYID[+b.dataset.ph];speak(x.p);toast(`${x.p}：${x.zh}`,3000)});
+  const c=$('#study .bub.cur');if(c&&c.scrollIntoView)c.scrollIntoView({block:'center',behavior:'smooth'});
+}
+async function playDlg(){
+  const tok=++D.tok;D.mode='listen';
+  for(let i=0;i<D.d.l.length;i++){if(!D||tok!==D.tok)return;D.i=i;drawDlg();const [who,en]=D.d.l[i];await speakP(en,lineVoice(who));await sleep(350)}
+  if(D&&tok===D.tok){D.mode='view';D.i=-1;drawDlg();addPractice(1)}
+}
+function startRole(me){D.tok++;stopSpeak();stopRec();Object.assign(D,{mode:'role',me,i:0,sc:[],res:null});roleStep()}
+/* 對方的台詞自動念，念完換下一句；輪到你時停下來等 🎤 */
+async function roleStep(){
+  const tok=D.tok;
+  while(D&&tok===D.tok&&D.i<D.d.l.length&&D.d.l[D.i][0]!==D.me){drawDlg();const [who,en]=D.d.l[D.i];await speakP(en,lineVoice(who));if(!D||tok!==D.tok)return;await sleep(300);D.i++}
+  if(!D||tok!==D.tok)return;
+  if(D.i>=D.d.l.length)return finishRole();
+  D.res=null;drawDlg();
+}
+function dlgMic(){
+  const [,en]=D.d.l[D.i],i=D.i,tok=D.tok,box=$('#dSay');box.textContent='🎤 請說…';
+  recognize().then(alts=>{if(!D||tok!==D.tok||D.i!==i)return;D.res=scoreSpeech(en,alts);D.sc[i]=D.res.score;drawDlg()}).catch(e=>{if(D&&D.i===i)$('#dSay').textContent=recErr(e)});
+}
+function dlgNext(){stopRec();D.res=null;D.i++;roleStep()}
+function finishRole(){
+  const v=D.sc.filter(x=>x!=null),id=D.d.id;D.mode='done';D.i=-1;
+  if(v.length){const avg=Math.round(v.reduce((a,b)=>a+b,0)/v.length),r=store.dlg[id]||{best:0,n:0};store.dlg[id]={best:Math.max(r.best||0,avg),last:today(),n:(r.n||0)+1}}
+  addPractice(Math.max(1,v.length));drawDlg();
+}
+/* ---------- 9 聽力自動播放 ----------
+   每個片語：英文 → 中文（手機有中文語音時）→ 例句，可以設定念 1 或 2 次。播放時讓螢幕保持開著（支援的手機會自動做）。 */
+let L=null,wakeLock=null;
+async function lockScreen(on){try{if(on&&!wakeLock&&'wakeLock' in navigator){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}else if(!on&&wakeLock){const w=wakeLock;wakeLock=null;await w.release()}}catch(e){wakeLock=null}}
+function stopAll(){stopSpeak();stopRec();if(D)D.tok++;if(L)L.tok++;lockScreen(false)}
+function startListen(ids,title){
+  if(!ids.length)return toast('沒有可以播放的片語');
+  openOverlay();L={ids:ids.slice(),i:0,tok:0,paused:false,done:false,title};drawListen();playListen();
+}
+const zhSay=x=>x.zh.replace(/（[^）]*）/g,'').split('；')[0];
+function drawListen(){
+  const el=$('#study');
+  if(L.done){el.innerHTML=`<div class="in"><div class="card center"><h2>🎧 播完了</h2><p>聽了 ${L.ids.length} 個片語。</p><div class="row center"><button class="btn pri" id="lsAgain">🔁 再聽一次</button><button class="btn" id="lsEnd">結束</button></div></div></div>`;
+    $('#lsAgain').onclick=()=>{Object.assign(L,{i:0,done:false,paused:false});drawListen();playListen()};$('#lsEnd').onclick=()=>{L=null;closeOverlay()};return}
+  const x=BYID[L.ids[L.i]];
+  el.innerHTML=`<div class="in">
+   <div class="qhead"><button class="btn sm" id="lsX">⏹ 結束</button><span class="muted">🎧 ${esc(L.title)}・${L.i+1} / ${L.ids.length}</span></div>
+   <div class="fc"><div>${lvTag(x.lv)} <span class="muted">${CAT[x.c].icon} ${CAT[x.c].zh}</span></div><div class="en">${esc(x.p)}</div><div class="zh">${esc(x.zh)}</div><div class="ex" style="text-align:left">${esc(x.ex)}<br><small>${esc(x.exz)}</small></div></div>
+   <div class="grid3"><button class="btn big" id="lsPrev" aria-label="上一個">⏮</button><button class="btn pri big" id="lsPause">${L.paused?'▶ 繼續':'⏸ 暫停'}</button><button class="btn big" id="lsNext" aria-label="下一個">⏭</button></div>
+   <div class="card"><div class="row"><label><input type="checkbox" id="lsZh" ${store.set.lsZh?'checked':''} ${zhVoice?'':'disabled'}> 念中文</label><label><input type="checkbox" id="lsEx" ${store.set.lsEx?'checked':''}> 念例句</label><label>每個念 <select id="lsRep">${[1,2].map(n=>`<option value="${n}" ${store.set.lsRep===n?'selected':''}>${n} 次</option>`).join('')}</select></label></div>
+   <p class="muted">播放時請讓螢幕保持開著${zhVoice?'':'；這支手機沒有中文語音，只念英文'}。</p></div></div>`;
+  $('#lsX').onclick=()=>{L=null;closeOverlay()};
+  const jump=n=>{L.tok++;stopSpeak();L.i=Math.max(0,Math.min(L.ids.length-1,L.i+n));drawListen();if(!L.paused)playListen()};
+  $('#lsPrev').onclick=()=>jump(-1);$('#lsNext').onclick=()=>jump(1);
+  $('#lsPause').onclick=()=>{if(L.paused){L.paused=false;drawListen();playListen()}else{L.paused=true;L.tok++;stopSpeak();lockScreen(false);drawListen()}};
+  $('#lsZh').onchange=e=>{store.set.lsZh=e.target.checked;save()};
+  $('#lsEx').onchange=e=>{store.set.lsEx=e.target.checked;save()};
+  $('#lsRep').onchange=e=>{store.set.lsRep=+e.target.value;save()};
+}
+async function playListen(){
+  const tok=++L.tok;lockScreen(true);
+  while(L&&tok===L.tok&&L.i<L.ids.length){
+    const x=BYID[L.ids[L.i]];drawListen();
+    for(let k=0;k<store.set.lsRep;k++){
+      await speakP(x.p);if(!L||tok!==L.tok)return;await sleep(700);
+      if(store.set.lsZh&&zhVoice){await speakP(zhSay(x),{lang:'zh'});if(!L||tok!==L.tok)return;await sleep(500)}
+      if(store.set.lsEx){await speakP(x.ex);if(!L||tok!==L.tok)return;await sleep(500)}
+    }
+    await sleep(800);if(!L||tok!==L.tok)return;
+    if(L.i<L.ids.length-1)L.i++;else{L.done=true;lockScreen(false);addPractice(1);drawListen();return}
+  }
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&L&&!L.paused&&!L.done)lockScreen(true)});
+/* ---------- 10 進度與設定 ---------- */
 function renderStats(){
   const t=lvStats(0),days=[];for(let i=6;i>=0;i--){const d=addDays(today(),-i);days.push([d.slice(5),store.days[d]||0])}
   const mx=Math.max(1,...days.map(d=>d[1]));
@@ -272,15 +491,18 @@ function renderStats(){
    <div class="card"><h2>各級別（學過／已會）</h2>${LV.map(l=>{const s=lvStats(l.n);return`<div class="lvrow">${lvTag(l.n)}<div class="bar"><i style="width:${s.known/s.all*100}%"></i></div><span class="muted">${s.learn}／${s.known}／${s.all}</span></div>`}).join('')}
    <p class="muted">已會＝連續答對、複習間隔到 15 天以上。</p></div>
    <div class="card"><h2>各情境</h2>${window.CATS.map(c=>{const a=P.filter(x=>x.c===c.id),n=a.filter(x=>rec(x.id)).length;return`<div class="lvrow"><span>${c.icon} ${c.zh}</span><div class="bar"><i style="width:${n/a.length*100}%"></i></div><span class="muted">${n}/${a.length}</span></div>`}).join('')}</div>
+   <div class="card"><h2>🎭 對話練習</h2>${(()=>{const ds=DLG.filter(d=>store.dlg[d.id]),good=ds.filter(d=>store.dlg[d.id].best>=80).length;return`<div class="kpis"><div><b>${ds.length}</b><span>練過</span></div><div><b>${good}</b><span>80 分以上</span></div><div><b>${DLG.length}</b><span>全部</span></div></div>`})()}</div>
    <div class="card"><h2>最近 7 天</h2><div style="display:flex;gap:6px;align-items:flex-end;height:90px">${days.map(d=>`<div style="flex:1;text-align:center"><div style="background:var(--pri);height:${d[1]/mx*64}px;border-radius:4px 4px 0 0"></div><small class="muted">${d[0]}<br>${d[1]}</small></div>`).join('')}</div></div>
    <div class="card"><h2>⚙️ 設定</h2>
+    <div class="row"><span>複習方式</span><select id="sSpk"><option value="1" ${store.set.speakReview?'selected':''}>🎤 看中文說英文（建議）</option><option value="0" ${store.set.speakReview?'':'selected'}>看英文想中文</option></select></div><p></p>
     <div class="row"><span>每天新片語</span><select id="sNew">${[5,10,15,20].map(n=>`<option ${store.set.newN===n?'selected':''}>${n}</option>`).join('')}</select></div><p></p>
     <div class="row"><span>朗讀速度</span><select id="sRate">${[[0.75,'慢'],[0.9,'標準'],[1,'正常語速']].map(([v,t])=>`<option value="${v}" ${store.set.rate===v?'selected':''}>${t}</option>`).join('')}</select></div><p></p>
     <div class="row"><span>字體大小</span><select id="sFs">${[[15,'小'],[17,'中'],[19,'大'],[21,'特大']].map(([v,t])=>`<option value="${v}" ${store.set.fs===v?'selected':''}>${t}</option>`).join('')}</select></div><p></p>
     <div class="row"><span>外觀</span><select id="sTh">${[['auto','跟手機一樣'],['light','淺色'],['dark','深色']].map(([v,t])=>`<option value="${v}" ${store.set.theme===v?'selected':''}>${t}</option>`).join('')}</select></div></div>
    <div class="card"><h2>💾 備份與還原</h2><p class="muted">學習紀錄只存在這支手機的瀏覽器，不會上傳。換手機前請先匯出備份。</p>
     <div class="row"><button class="btn" id="bExp">💾 匯出備份</button><label class="btn">📂 匯入備份<input type="file" id="bImp" accept=".json,application/json" hidden></label><button class="btn" id="bReset">🗑 清除紀錄</button></div></div>
-   <div class="card"><h2>ℹ️ 關於</h2><p class="muted">日常英語片語 500 V${APP_VERSION}<br>${P.length} 個日常對話片語，分 ${LV.map(l=>l.zh).join('、')}五級、${window.CATS.length} 種情境；${P.filter(x=>!x.o.length).length} 個只用常用英文 5000 字裡的字，其餘的字在片語卡上用虛線標出並附中文。</p></div>`;
+   <div class="card"><h2>ℹ️ 關於</h2><p class="muted">日常英語片語 500 V${APP_VERSION}<br>${P.length} 個日常對話片語，分 ${LV.map(l=>l.zh).join('、')}五級、${window.CATS.length} 種情境，另有 ${DLG.length} 段日常對話；${P.filter(x=>!x.o.length).length} 個只用常用英文 5000 字裡的字，其餘的字在片語卡上用虛線標出並附中文。</p></div>`;
+  $('#sSpk').onchange=e=>{store.set.speakReview=e.target.value==='1';save()};
   $('#sNew').onchange=e=>{store.set.newN=+e.target.value;save()};
   $('#sRate').onchange=e=>{store.set.rate=+e.target.value;save();speak('Nice to meet you.')};
   $('#sFs').onchange=e=>{store.set.fs=+e.target.value;save();applySet()};
@@ -294,13 +516,25 @@ function applySet(){
   document.documentElement.classList.toggle('dark',store.set.theme==='dark');
   document.documentElement.classList.toggle('light',store.set.theme==='light');
 }
-/* ---------- 9 啟動 ---------- */
+/* ---------- 11 啟動與更新 ---------- */
 let cur='today';
-function render(){({today:renderToday,list:renderList,quiz:renderQuiz,stats:renderStats})[cur]()}
+function render(){({today:renderToday,list:renderList,dlg:renderDlg,quiz:renderQuiz,stats:renderStats})[cur]()}
 function go(pg){cur=pg;$$('.page').forEach(p=>p.classList.toggle('on',p.id==='pg-'+pg));$$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.pg===pg));render();scrollTo(0,0)}
 $$('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.pg));
 $('#appVer').textContent='V'+APP_VERSION;
 applySet();render();
+/* 更新後第一次開啟：告訴使用者這版的新功能 */
+if(store.lastVer!==APP_VERSION){if(store.lastVer||Object.keys(store.s).length)setTimeout(()=>toast(`✨ 已更新到 V${APP_VERSION}：${WHATSNEW}`,6000),600);store.lastVer=APP_VERSION;save()}
+/* 有新版本時顯示「立即更新」（不用關掉 App 再開） */
+function showUpdate(){
+  if($('#upd'))return;const d=document.createElement('div');d.id='upd';d.setAttribute('role','alert');
+  d.innerHTML='<span>🔄 有新版本</span><button class="btn sm pri" id="updGo">立即更新</button><button class="ib" id="updX" aria-label="稍後再說">✕</button>';
+  document.body.appendChild(d);$('#updGo').onclick=()=>location.reload();$('#updX').onclick=()=>d.remove();
+}
+let swReg=null,swCheck=Date.now();
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
-  navigator.serviceWorker.register('sw.js').then(r=>{r.onupdatefound=()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)toast('🔄 有新版本，重新開啟 App 就會更新')})}}).catch(()=>{});
+  const had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(r=>{swReg=r;r.onupdatefound=()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='activated'&&had)showUpdate()})}}).catch(()=>{});
+  /* 從背景回到 App 時，超過 30 分鐘就檢查一次有沒有新版本 */
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&swReg&&Date.now()-swCheck>30*60*1000){swCheck=Date.now();swReg.update().catch(()=>{})}});
 }
