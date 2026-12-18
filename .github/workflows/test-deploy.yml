@@ -1,0 +1,68 @@
+# 日常英語片語 500：每次上傳到 main（或手動按 Run workflow）時，先跑自動測試，全部通過才發布到 GitHub Pages。
+# App 圖示（icon-192.png、icon-512.png）在這裡由 icon.svg 產生，不放在程式庫裡。
+name: 測試與發布
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: 自動測試
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: 取得程式
+        uses: actions/checkout@v4
+      - name: 安裝 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 安裝 Playwright 與 Chromium
+        working-directory: tests
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: 產生 App 圖示
+        run: NODE_PATH=tests/node_modules node tests/icons.js .
+      - name: 資料檢查
+        run: node tests/data_check.js .
+      - name: 介面測試（手機尺寸、離線）
+        run: |
+          mkdir -p /tmp/site
+          cp index.html app.js data.js styles.css sw.js manifest.webmanifest icon.svg icon-192.png icon-512.png /tmp/site/
+          (cd /tmp/site && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          NODE_PATH=tests/node_modules node tests/ui_test.js http://localhost:8080/
+      - name: 準備網站檔案
+        run: |
+          mkdir -p _site
+          cp index.html app.js data.js styles.css sw.js manifest.webmanifest icon.svg icon-192.png icon-512.png _site/
+          touch _site/.nojekyll
+      - name: 上傳網站
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: 發布網站
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 發布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
