@@ -1,5 +1,6 @@
 # 日常英語片語 500：每次上傳到 main（或手動按 Run workflow）時，先跑自動測試，全部通過才發布到 GitHub Pages。
 # App 圖示（icon-192.png、icon-512.png）在這裡由 icon.svg 產生，不放在程式庫裡。
+# GitHub 元件都用新版（Node.js 24）：checkout v7、setup-node v7、upload-pages-artifact v5、deploy-pages v5。
 name: 測試與發布
 
 on:
@@ -12,9 +13,10 @@ permissions:
   pages: write
   id-token: write
 
+# 同時有兩次執行時，後來的等前一次發布完成再跑（不中途取消正在進行的發布）
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -23,11 +25,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: 取得程式
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: 安裝 Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
+          package-manager-cache: false
       - name: 安裝 Playwright 與 Chromium
         working-directory: tests
         run: |
@@ -48,9 +51,8 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html app.js data.js styles.css sw.js manifest.webmanifest icon.svg icon-192.png icon-512.png _site/
-          touch _site/.nojekyll
       - name: 上傳網站
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
@@ -65,4 +67,4 @@ jobs:
     steps:
       - name: 發布到 GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
