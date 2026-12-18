@@ -142,6 +142,19 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   ok((await p.locator('#study').innerText()).includes('3 / '), '聽力播放：⏭ 下一個');
   await p.click('#lsX');
   ok(await p.locator('#study').isHidden(), '聽力播放：結束');
+  // 🎯 3 個月聊天計畫
+  ok((await p.locator('#pg-today').innerText()).includes('3 個月聊天計畫') && await p.locator('#planToday').count() === 1, '今日頁：可以開始 3 個月計畫');
+  await p.click('#planToday');
+  ok((await p.locator('#pg-today').innerText()).includes('第 1 週（共 13 週）') && (await p.locator('#pg-today').innerText()).includes('本週主題'), '計畫：第 1 週、本週主題');
+  await p.evaluate(() => { store.plan.start = addDays(today(), -28); save(); render() });
+  const planTxt = await p.locator('#pg-today').innerText();
+  ok(planTxt.includes('第 5 週') && planTxt.includes('落後') && planTxt.includes('下一個檢查點'), '計畫：算出第幾週、落後多少、下一個檢查點');
+  await p.click('#planDlg');
+  ok(await p.evaluate(() => D && D.d.c === 'plan'), '計畫：🎭 本週對話打開本週主題的對話');
+  await p.click('#dX');
+  await p.click('#planPh');
+  ok(await p.evaluate(() => S && S.q.every(id => BYID[id].c === 'plan')), '計畫：▶ 練本週主題片語');
+  await p.click('#stX');
   // 🔄 有新版本時的「立即更新」
   await p.evaluate(() => showUpdate());
   ok((await p.locator('#upd').innerText()).includes('立即更新'), '新版本提示有「立即更新」');
@@ -157,6 +170,14 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   await p.click('#goBackup');
   ok((await p.locator('#bkLast').innerText()).includes('還沒匯出過'), '去備份：顯示還沒匯出過');
   ok((await p.locator('#pg-stats').innerText()).includes('各級別'), '進度頁');
+  // 🎤 麥克風測試、結束計畫
+  await p.evaluate(() => { window.__say = 'hello' });
+  await p.click('#sMic');
+  await p.waitForFunction(() => document.querySelector('#sMicRes').textContent.includes('聽到'));
+  ok((await p.locator('#sMicRes').innerText()).includes('可以用'), '設定：🎤 麥克風測試');
+  p.once('dialog', d => d.accept());
+  await p.click('#sPlanEnd');
+  ok(await p.evaluate(() => store.plan === null), '設定：可以結束 3 個月計畫');
   ok((await p.locator('#pg-stats').innerText()).includes('常忘的片語') && await p.locator('#wkSpeak').count() === 1, '進度頁：常忘的片語清單和練習按鈕');
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#bExp')]);
   ok(/phrases500_backup_\d{4}-\d\d-\d\d\.json/.test(dl.suggestedFilename()), '匯出備份檔名');
@@ -176,6 +197,15 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   await ctx.setOffline(false);
   // 寬度沒有超出手機畫面
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '手機畫面沒有橫向捲動');
+  // 📱 iPhone：靜音模式提醒、語音辨識要打開聽寫
+  const ctxI = await b.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+  const pi = await ctxI.newPage();
+  await pi.addInitScript(() => { Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { setTimeout(() => u.onend && u.onend(), 5) }, cancel() {}, getVoices: () => [] }, configurable: true }); window.SpeechSynthesisUtterance = function (t) { this.text = t } });
+  await pi.goto(URL0);
+  ok(await pi.evaluate(() => IOS && recErr('service-not-allowed').includes('啟用聽寫') && recErr('not-allowed').includes('網站設定')), 'iPhone：語音辨識錯誤會說明要打開聽寫、允許麥克風');
+  await pi.click('#goListen');
+  ok((await pi.locator('#study').innerText()).includes('靜音'), 'iPhone：聽力播放提醒關掉靜音模式');
+  await ctxI.close();
   // 舊版的學習紀錄（只有舊片語編號）在新版照常顯示
   const p2 = await ctx.newPage();
   await p2.addInitScript(() => { Object.defineProperty(window, 'speechSynthesis', { value: { speak() {}, cancel() {}, getVoices: () => [], onvoiceschanged: null }, configurable: true }); window.SpeechSynthesisUtterance = function (t) { this.text = t } });
