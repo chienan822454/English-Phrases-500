@@ -1,11 +1,11 @@
 /* 日常英語片語 500
    依常用英文 5000 字整理的日常對話片語 App（純 JavaScript，可離線）。
    段落：1 版本與工具 2 學習紀錄 3 發音、語音辨識與評分 4 今日 5 學習卡片（看英文想中文、看中文說英文）
-         6 片語清單 7 測驗 8 日常對話 Role Play 9 聽力自動播放 10 進度與設定 11 啟動與更新 */
+         6 片語清單 7 測驗 8 日常對話 Role Play 8b 開口說 9 聽力自動播放 10 進度與設定 11 啟動與更新 */
 'use strict';
 /* ---------- 1 版本與工具 ---------- */
-const APP_VERSION='1.4.0';
-const WHATSNEW='🎯 3 個月聊天計畫（今日頁）、🎤 麥克風測試（進度 › 設定）、📱 iPhone 靜音和語音辨識的設定提示';
+const APP_VERSION='1.5.0';
+const WHATSNEW='🎙️ 開口說：用自己的話回答 56 個常見問題，說完告訴你說了幾個字、用到哪些片語（對話頁）；🎯 計畫卡加上本週開口說和 📝 本週小考';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -30,19 +30,19 @@ const KEY='phrases500v1';
 const IV=[0,1,2,4,7,15,30,60,120];  /* 級數 0–8 的複習間隔（天） */
 const KNOWN_STAGE=5;                /* 級數 5 以上＝已會 */
 let store=load();
-function blank(){return{v:1,s:{},fav:[],days:{},quiz:[],dlg:{},lastVer:'',lastBackup:'',plan:null,set:{lv:1,newN:10,rate:0.9,fs:17,theme:'auto',speakReview:true,dlgDiff:'en',dlgAuto:true,lsZh:true,lsEx:true,lsRep:1,lsGap:false}}}
+function blank(){return{v:1,s:{},fav:[],days:{},quiz:[],dlg:{},talk:{},talkLog:[],lastVer:'',lastBackup:'',plan:null,set:{lv:1,newN:10,rate:0.9,fs:17,theme:'auto',speakReview:true,dlgDiff:'en',dlgAuto:true,lsZh:true,lsEx:true,lsRep:1,lsGap:false,talkSec:60}}}
 function load(){try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.v===1){const b=blank();o.set=Object.assign(b.set,o.set||{});return Object.assign(b,o)}}catch(e){}return blank()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){toast('⚠️ 無法儲存學習紀錄')}}
 const rec=id=>store.s[id];
 function status(id){const r=rec(id);if(!r)return'new';return r.st>=KNOWN_STAGE?'known':'learn'}
 const isDue=id=>{const r=rec(id);return!!r&&r.due<=today()};
 function grade(id,ok){
-  const r=store.s[id]||(store.s[id]={st:0,due:today(),n:0,ok:0,ng:0});
+  const r=store.s[id]||(store.s[id]={st:0,due:today(),n:0,ok:0,ng:0,f:today()});  /* f＝第一次學的日期（📝 本週小考用） */
   r.n++;if(ok){r.ok++;r.st=Math.min(8,r.st+1)}else{r.ng++;r.st=0}
   r.due=addDays(today(),IV[r.st]);
   store.days[today()]=(store.days[today()]||0)+1;save();
 }
-function markKnown(id,on){if(on){store.s[id]=Object.assign(rec(id)||{n:0,ok:0,ng:0},{st:KNOWN_STAGE+1,due:addDays(today(),IV[KNOWN_STAGE+1])})}else delete store.s[id];save()}
+function markKnown(id,on){if(on){store.s[id]=Object.assign(rec(id)||{n:0,ok:0,ng:0,f:today()},{st:KNOWN_STAGE+1,due:addDays(today(),IV[KNOWN_STAGE+1])})}else delete store.s[id];save()}
 function toggleFav(id){const i=store.fav.indexOf(id);i<0?store.fav.push(id):store.fav.splice(i,1);save()}
 const daysSince=d=>Math.round((new Date(today()+'T12:00:00')-new Date(d+'T12:00:00'))/864e5);
 /* 常忘的片語：答錯過的，先排答錯次數多的、再排級數低的 */
@@ -133,6 +133,54 @@ function listen(target,box,cb){
 }
 /* 提示：每個字只留第一個字母（by the way → b_ t__ w__） */
 const hintOf=t=>String(t).replace(/[A-Za-z]+/g,w=>w[0]+'_'.repeat(w.length-1));
+/* 🎙️ 找出一段話用到哪些 App 裡的片語（開口說用）：每個字先換成原形再比對（went＝go、making＝make、tried＝try），
+   片語片段裡的 someone／something 可以換成 1–3 個字（gives me a ride），「動詞＋副詞」中間可以插代名詞或「冠詞＋一個字」（look it up），
+   重疊的只算比較長的片語（I'm sorry to hear that 不另外算 I'm sorry）。build.py 標範例回答的片語用同樣的規則。 */
+const IRRJ={went:'go',gone:'go',got:'get',gotten:'get',took:'take',taken:'take',ran:'run',came:'come',made:'make',gave:'give',given:'give',broke:'break',broken:'break',grew:'grow',grown:'grow',ate:'eat',eaten:'eat',found:'find',hung:'hang',stood:'stand',thought:'think',brought:'bring',caught:'catch',held:'hold',kept:'keep',left:'leave',saw:'see',seen:'see',slept:'sleep',paid:'pay',told:'tell',said:'say',felt:'feel',fell:'fall',drove:'drive',woke:'wake',has:'have',had:'have',does:'do',did:'do',am:'be',is:'be',are:'be',was:'be',were:'be',been:'be',met:'meet',bought:'buy',sent:'send',spent:'spend',lost:'lose',sat:'sit',spoke:'speak',wrote:'write',knew:'know',began:'begin',forgot:'forget',understood:'understand',taught:'teach',chose:'choose',built:'build',sold:'sell',wore:'wear',meant:'mean',heard:'hear',won:'win',rode:'ride',flew:'fly',drank:'drink',threw:'throw'};
+const NOING=new Set(['thing','something','nothing','anything','everything','morning','evening','during','bring','spring','string','sing','ring','king','wing','swing','ceiling']);
+function pkey(w){
+  w=IRRJ[w]||w;  /* 不用同音字表：me to 不能算成 Me too */
+  if(!NOING.has(w)){
+    if(w.length>4&&/ie[sd]$/.test(w))w=w.slice(0,-3)+'y';
+    else if(w.length>4&&/ing$/.test(w))w=w.slice(0,-3);
+    else if(w.length>4&&/[^e]ed$/.test(w))w=w.slice(0,-2);
+    else if(w.length>4&&/(s|x|z|ch|sh)es$/.test(w))w=w.slice(0,-2);
+  }
+  if(w.length>3&&/([bdfgkmnprtv])\1$/.test(w))w=w.slice(0,-1);
+  if(w.length>3&&/[^s]s$/.test(w))w=w.slice(0,-1);
+  if(w.length>3&&/e$/.test(w))w=w.slice(0,-1);
+  return w;
+}
+const PARTS=new Set(['up','down','on','off','in','out','away','back','over','around','through','along']);
+const GAP1=new Set(['it','me','you','him','her','us','them','this','that','these','those']),GAPD=new Set(['the','my','your','his','her','our','their','a','an']);
+let PHK=null;
+function phKeys(){
+  if(!PHK)PHK=P.map(x=>{const frag=!/[.!?]$/.test(x.p),ws=normWords(x.p),k=ws.map(w=>frag&&(w==='someone'||w==='something')?'*':pkey(w));
+    return{id:x.id,k,n:k.filter(w=>w!=='*').length,sep:ws.length===2&&PARTS.has(ws[1])}}).filter(o=>o.n>=2);
+  return PHK;
+}
+function matchAt(t,raw,i,k,sep){
+  let j=i;
+  for(let m=0;m<k.length;m++){
+    const w=k[m];
+    if(w==='*'){for(let g=1;g<=3&&j+g<=t.length;g++){const e=matchAt(t,raw,j+g,k.slice(m+1),false);if(e>0)return e}return -1}
+    if(m===1&&sep&&t[j]!==w){
+      if(GAP1.has(raw[j])&&t[j+1]===w){j+=2;continue}
+      if(GAPD.has(raw[j])&&t[j+2]===w){j+=3;continue}
+      return -1;
+    }
+    if(t[j]!==w)return -1;
+    j++;
+  }
+  return j;
+}
+function findPhrases(text){
+  const raw=normWords(text),t=raw.map(pkey),hits=[];
+  phKeys().forEach(o=>{for(let i=0;i<t.length;i++){const e=matchAt(t,raw,i,o.k,o.sep);if(e>0){hits.push({id:o.id,s:i,e,len:BYID[o.id].p.length});break}}});
+  hits.sort((a,b)=>(b.e-b.s)-(a.e-a.s)||b.len-a.len||a.s-b.s);
+  const keep=[];hits.forEach(h=>{if(!keep.some(k=>h.s<k.e&&k.s<h.e))keep.push(h)});
+  return keep.sort((a,b)=>a.s-b.s).map(h=>h.id);
+}
 /* 片語卡的字：每個字在 5000 字的排名 */
 function wordChips(x,text){
   const seen=new Set();
@@ -192,6 +240,10 @@ function renderToday(){
   on('planReset',()=>{store.plan=null;save();renderToday()});
   on('planPh',()=>topicPractice($('#planPh').dataset.c));
   on('planWeak',()=>{const w=weakList(20);w.length?startStudy(w.map(x=>x.id),[],{speak:true}):toast('目前沒有常忘的片語 👍')});
+  on('planTalk',()=>{const b=$('#planTalk');openTalk(planTalkIds(b.dataset.c),'本週開口說：'+b.dataset.t)});
+  on('planQuiz',()=>{const ids=planQuizIds();if(ids.length<4)return toast('先學幾個片語再來考 📝');runQuiz(ids.map(id=>BYID[id]),'mix','本週小考')});
+  on('planIntro',()=>openTalk(['t-intro-1'],'自我介紹'));
+  on('goTalk',()=>{const [ids,tt]=nextTalk();openTalk(ids,tt)});
   on('planDlg',()=>{const c=$('#planDlg').dataset.c,ds=DLG.filter(d=>d.c===c),d=ds.find(d=>!dlgOk(d))||ds[0];if(d)openDlg(d.id);else go('dlg')});
   const gb=$('#goBackup');if(gb)gb.onclick=()=>{go('stats');const c=$('#bkCard');if(c)c.scrollIntoView({block:'start'})};
 }
@@ -210,17 +262,37 @@ function planCard(learned){
   const p=store.plan,t=today();
   if(!p){const nm=nextMonday();return`<div class="card"><h2>🎯 3 個月聊天計畫</h2><p class="muted">目標：3 個月能用英語日常聊天。週一到週六每天 10 個新片語，大約 ${Math.ceil(P.length/60)} 週學完 ${P.length} 個，之後專心練對話；每週一個聊天主題，第 4、8、13 週檢查進度。</p><div class="row">${nm!==t?`<button class="btn pri" id="planMon" data-d="${nm}">從 ${md(nm)}（一）開始</button>`:''}<button class="btn ${nm!==t?'':'pri'}" id="planToday">從今天開始</button></div></div>`}
   const end=addDays(p.start,PLAN_WEEKS*7-1);
-  if(t<p.start)return`<div class="card plan"><h2>🎯 3 個月聊天計畫</h2><p>${md(p.start)}（${wd(p.start)}）開始，${inDays(p.start)}。</p><p class="muted">開始前可以先錄一段 1 分鐘的英文自我介紹當起點，第 4、8、13 週再錄一次比比看。</p></div>`;
+  if(t<p.start){const it=store.talkLog.filter(x=>x.id==='t-intro-1');return`<div class="card plan"><h2>🎯 3 個月聊天計畫</h2><p>${md(p.start)}（${wd(p.start)}）開始，${inDays(p.start)}。</p><p class="muted">開始前先做一次 1 分鐘的英文自我介紹當起點，App 會記下你說了什麼；第 4、8、13 週再說一次比比看。</p>${it.length?`<p class="ahead">✅ 起點：${md(it[0].d)} 說了 ${it[0].w} 個字</p>`:''}<button class="btn ${it.length?'':'pri'}" id="planIntro">🎙️ ${it.length?'再做一次自我介紹':'1 分鐘自我介紹'}</button></div>`}
   if(t>end)return`<div class="card plan"><h2>🎉 3 個月計畫完成！</h2><p class="muted">${md(p.start)}–${md(end)}：學過 ${learned} 個片語、對話練好 ${DLG.filter(dlgOk).length} 段。</p><button class="btn" id="planReset">重新開始一個計畫</button></div>`;
   const day=daysSince(p.start),wk=Math.floor(day/7)+1,exp=planTarget(t),diff=learned-exp,[tc,tz]=PLAN_TOPICS[wk-1];
   const g=PLAN_GOALS.find(([w])=>w>=wk),gd=addDays(p.start,g[0]*7-1),gn=planTarget(gd);
+  /* 本週：學了幾天、開口說幾題、本週小考最好的成績 */
+  const ws=addDays(p.start,(wk-1)*7);let sd=0;for(let i=0;i<7;i++){const d=addDays(ws,i);if(d>t)break;if(store.days[d])sd++}
+  const tk=store.talkLog.filter(x=>x.d>=ws).length,qz=store.quiz.filter(q=>q.t==='本週小考'&&q.d>=ws),qb=qz.length?qz.reduce((a,q)=>q.ok/q.n>a.ok/a.n?q:a):null;
   const status=diff<0?`<p class="behind">⏰ 今天應該學到 ${exp} 個，你學了 ${learned} 個，落後 ${-diff} 個。做完今天的學習後，再按一次「▶ 開始今天的學習」可以多學 ${store.set.newN} 個。</p>`
     :`<p class="ahead">✅ 今天應該學到 ${exp} 個，你學了 ${learned} 個${diff>0?`，超前 ${diff} 個`:''}。</p>`;
   return`<div class="card plan"><h2>🎯 第 ${wk} 週（共 ${PLAN_WEEKS} 週）</h2>
    <div class="bar"><i style="width:${(day+1)/(PLAN_WEEKS*7)*100}%"></i></div>
    <p>本週主題：${CAT[tc]?CAT[tc].icon+' ':''}<b>${tz}</b></p>${status}
+   <p class="muted small">本週學了 ${sd} 天（目標 6 天）・🎙️ 開口說 ${tk} 題・📝 本週小考：${qb?`最好 ${qb.ok}/${qb.n}${qb.ok/qb.n>=0.8?' ✅':'（目標 80% 以上）'}`:'還沒考（目標 80% 以上）'}</p>
+   ${new Date().getDay()===0?'<p class="muted small">今天週日：不用學新片語，可以做 📝 本週小考、🎙️ 本週開口說，或休息一天。</p>':''}
    <p class="muted">下一個檢查點：${md(gd)}（${wd(gd)}，${inDays(gd)}）學過 ${gn} 個、${g[1]}。</p>
-   <div class="row">${CAT[tc]?`<button class="btn" id="planPh" data-c="${tc}">▶ 練本週主題片語</button>`:tc==='weak'?'<button class="btn" id="planWeak">🔁 練常忘的片語</button>':''}<button class="btn" id="planDlg" data-c="${tc}">🎭 本週對話</button></div></div>`;
+   <div class="row">${CAT[tc]?`<button class="btn" id="planPh" data-c="${tc}">▶ 練本週主題片語</button>`:tc==='weak'?'<button class="btn" id="planWeak">🔁 練常忘的片語</button>':''}<button class="btn" id="planDlg" data-c="${tc}">🎭 本週對話</button><button class="btn" id="planTalk" data-c="${tc}" data-t="${esc(tz)}">🎙️ 本週開口說</button><button class="btn" id="planQuiz">📝 本週小考</button>${wk===4?'<button class="btn pri" id="planIntro">🎙️ 檢查點：1 分鐘自我介紹</button>':''}</div></div>`;
+}
+/* 🎙️ 本週開口說：本週主題的 5 題；第 12 週總複習＝說得最少的 5 題；第 13 週自由聊天＝自我介紹＋隨機 9 題（大約 10 分鐘） */
+function planTalkIds(tc){
+  if(CAT[tc])return TALK.filter(t=>t.c===tc).map(t=>t.id);
+  const pool=TALK.filter(t=>t.c!=='intro');
+  if(tc==='weak'){const done=pool.filter(t=>store.talk[t.id]).sort((a,b)=>store.talk[a.id].best-store.talk[b.id].best);return[...done,...shuffle(pool.filter(t=>!store.talk[t.id]))].slice(0,5).map(t=>t.id)}
+  return['t-intro-1',...shuffle(pool).slice(0,9).map(t=>t.id)];
+}
+/* 📝 本週小考：這週第一次學的片語（最多 20 題）；不到 10 個就用到期的、常忘的、學過的補到 10 題 */
+function planQuizIds(){
+  const p=store.plan,ws=addDays(p.start,Math.floor(Math.max(0,daysSince(p.start))/7)*7);
+  const wk=P.filter(x=>{const r=rec(x.id);return r&&r.f&&r.f>=ws}).map(x=>x.id);
+  if(wk.length>=10)return shuffle(wk).slice(0,20);
+  const more=[...dueList(),...weakList(20),...shuffle(P.filter(x=>rec(x.id)))].map(x=>x.id);
+  return[...new Set([...wk,...more])].slice(0,10);
 }
 /* 本週主題片語：學過的用「看中文說英文」（最不熟的先），再加幾個還沒學的 */
 function topicPractice(c){
@@ -248,7 +320,7 @@ function nextDlg(){return DLG.filter(d=>!dlgOk(d)).sort((a,b)=>((a.lv>store.set.
 function dlgCard(){
   if(!DLG.length)return'';
   const done=DLG.filter(dlgOk).length,d=nextDlg();
-  return`<div class="card"><h2>🎭 對話練習</h2><p class="muted">已經練好 ${done} / ${DLG.length} 段（80 分以上）。</p>${d?`<button class="dl" id="goDlg" data-id="${d.id}">${lvTag(d.lv)} ${CAT[d.c].icon} <b>${esc(d.t)}</b> <span class="muted">${esc(d.te)}</span><span class="dlst">去練習 ▶</span></button>`:'<p>🎉 全部的對話都練到 80 分以上了！</p>'}</div>`;
+  return`<div class="card"><h2>🎭 對話練習</h2><p class="muted">已經練好 ${done} / ${DLG.length} 段（80 分以上）。</p>${d?`<button class="dl" id="goDlg" data-id="${d.id}">${lvTag(d.lv)} ${CAT[d.c].icon} <b>${esc(d.t)}</b> <span class="muted">${esc(d.te)}</span><span class="dlst">去練習 ▶</span></button>`:'<p>🎉 全部的對話都練到 80 分以上了！</p>'}${TALK.length?`<button class="btn" id="goTalk">🎙️ 開口說：${esc(nextTalk()[1])}</button>`:''}</div>`;
 }
 /* ---------- 5 學習卡片 ----------
    新片語：先看英文想中文。複習：設定「看中文說英文」時先看中文，用 🎤 說出英文（口說練習一律這樣）。 */
@@ -389,7 +461,7 @@ function renderQuiz(){
    <p class="muted">題數</p><div class="chips" id="qn">${[10,20,30].map(n=>`<button class="chip ${QSET.n===n?'on':''}" data-n="${n}">${n} 題</button>`).join('')}</div>
    <p></p><button class="btn pri big" id="qGo">開始測驗</button>
    <p class="muted">答錯的片語會排進今天的複習。</p></div>
-   ${hist.length?`<div class="card"><h2>最近的成績</h2>${hist.map(h=>`<div class="row"><span>${h.d}</span><span class="muted">${h.lv.map(n=>LV[n-1].zh).join('、')}</span><b style="margin-left:auto">${h.ok}/${h.n}</b></div>`).join('')}</div>`:''}`;
+   ${hist.length?`<div class="card"><h2>最近的成績</h2>${hist.map(h=>`<div class="row"><span>${h.d}</span><span class="muted">${h.t?esc(h.t):h.lv.map(n=>LV[n-1].zh).join('、')}</span><b style="margin-left:auto">${h.ok}/${h.n}</b></div>`).join('')}</div>`:''}`;
   $$('#qlv .chip').forEach(b=>b.onclick=()=>{const n=+b.dataset.lv,i=QSET.lvs.indexOf(n);if(i<0)QSET.lvs.push(n);else if(QSET.lvs.length>1)QSET.lvs.splice(i,1);renderQuiz()});
   $$('#qtp .chip').forEach(b=>b.onclick=()=>{QSET.type=b.dataset.t;renderQuiz()});
   $$('#qn .chip').forEach(b=>b.onclick=()=>{QSET.n=+b.dataset.n;renderQuiz()});
@@ -399,10 +471,13 @@ function startQuiz(){
   const pool=P.filter(x=>QSET.lvs.includes(x.lv));
   /* 先出學過的，再補未學的 */
   const learned=shuffle(pool.filter(x=>rec(x.id))),fresh=shuffle(pool.filter(x=>!rec(x.id)));
-  const items=learned.concat(fresh).slice(0,QSET.n);
+  runQuiz(learned.concat(fresh).slice(0,QSET.n),QSET.type,'');
+}
+/* 出題（測驗頁、📝 本週小考共用）：label＝成績紀錄顯示的名稱（例如「本週小考」） */
+function runQuiz(items,type,label){
   const types=Object.keys(QT);
   openOverlay();
-  Q={items:shuffle(items).map((x,i)=>{let t=QSET.type==='mix'?types[i%types.length]:QSET.type;const cz=t==='cloze'?clozeOf(x):null;if(t==='cloze'&&!cz)t='zh';return{x,t,cz}}),i:0,ok:0,wrong:[]};
+  Q={label,lvs:label?[...new Set(items.map(x=>x.lv))].sort():QSET.lvs.slice().sort(),items:shuffle(items).map((x,i)=>{let t=type==='mix'?types[i%types.length]:type;const cz=t==='cloze'?clozeOf(x):null;if(t==='cloze'&&!cz)t='zh';return{x,t,cz}}),i:0,ok:0,wrong:[]};
   drawQ();
 }
 function opts(x){
@@ -414,8 +489,8 @@ function opts(x){
 function drawQ(){
   const el=$('#study');
   if(Q.i>=Q.items.length){
-    store.quiz.push({d:today(),lv:QSET.lvs.slice().sort(),n:Q.items.length,ok:Q.ok});store.quiz=store.quiz.slice(-50);save();
-    el.innerHTML=`<div class="in"><div class="card" style="text-align:center"><h2>測驗結果：${Q.ok} / ${Q.items.length}</h2>
+    store.quiz.push(Object.assign({d:today(),lv:Q.lvs,n:Q.items.length,ok:Q.ok},Q.label?{t:Q.label}:{}));store.quiz=store.quiz.slice(-50);save();
+    el.innerHTML=`<div class="in"><div class="card" style="text-align:center"><h2>${Q.label?esc(Q.label)+'結果':'測驗結果'}：${Q.ok} / ${Q.items.length}</h2>${Q.label?`<p>${Q.ok/Q.items.length>=0.8?'✅ 達到 80% 以上，這週的片語記得不錯！':'💪 還沒到 80%，把答錯的複習一下，週末再考一次。'}</p>`:''}
      ${Q.wrong.length?`<p class="muted">答錯的片語已排進今天的複習：</p>${Q.wrong.map(x=>`<p>${lvTag(x.lv)} <b>${esc(x.p)}</b> ${esc(x.zh)}</p>`).join('')}`:'<p>💯 全部答對！</p>'}
      <button class="btn pri big" id="qEnd">完成</button></div></div>`;
     $('#qEnd').onclick=()=>{Q=null;closeOverlay()};return}
@@ -448,8 +523,10 @@ const DIFF={en:'看英文念',hint:'看提示說',zh:'只看中文說'};
 function renderDlg(){
   const pg=$('#pg-dlg'),best=id=>(store.dlg[id]||{}).best;
   pg.innerHTML=`<div class="card"><h2>🎭 日常對話</h2><p class="muted">${DLG.length} 段短對話。先「🎧 聽整段」，再選一個角色 Role Play：對方的台詞 App 會念，輪到你時按 🎤 說出來。平均 80 分以上算練好。</p></div>`+
+   talkCard()+
    window.CATS.map(c=>{const ds=DLG.filter(d=>d.c===c.id);return ds.length?`<div class="card"><h2>${c.icon} ${c.zh}</h2>${ds.map(d=>{const b=best(d.id);return`<button class="dl" data-id="${d.id}">${lvTag(d.lv)} <b>${esc(d.t)}</b> <span class="muted">${esc(d.te)}</span><span class="dlst">${b==null?'未練習':(b>=80?'✅ ':'')+'最佳 '+b+' 分'}</span></button>`}).join('')}</div>`:''}).join('');
   $$('#pg-dlg .dl').forEach(b=>b.onclick=()=>openDlg(b.dataset.id));
+  $$('#pg-dlg .tp').forEach(b=>b.onclick=()=>{const c=b.dataset.tc;openTalk(TALK.filter(t=>t.c===c).map(t=>t.id),talkTopic(c)[2])});
 }
 function openDlg(id){const d=DBYID[id];if(!d)return;openOverlay();D={d,mode:'view',me:0,i:-1,sc:[],tok:0,zh:true,res:null};drawDlg()}
 const lineVoice=who=>who===0?{voice}:{voice:voice2||voice,pitch:voice2?1:1.25};
@@ -524,11 +601,155 @@ function finishRole(){
   if(v.length){const avg=Math.round(v.reduce((a,b)=>a+b,0)/v.length),r=store.dlg[id]||{best:0,n:0};store.dlg[id]={best:Math.max(r.best||0,avg),last:today(),n:(r.n||0)+1}}
   addPractice(Math.max(1,v.length));drawDlg();
 }
+/* ---------- 8b 🎙️ 開口說 ----------
+   用自己的話回答常見問題（每題最多 1 分鐘，可以改 30 秒–2 分鐘）。語音辨識連續聽寫，中途停了會自動接著聽；
+   iPhone 有時不能自動接上，會停下來讓你按「🎤 繼續說」。說完顯示：說了幾秒、幾個字、用到哪些 App 裡的片語、範例回答。
+   store.talk[題目編號]={n 次數, best 最多字數, last 最後練習日}
+   store.talkLog=[{d 日期, id 題目, sec 秒, w 字數, ph 用到的片語, tx 說的內容（只存自我介紹，檢查點比較用）}]（最多 80 筆，自我介紹全部保留） */
+const TALK=window.TALK||[],TBYID=Object.fromEntries(TALK.map(t=>[t.id,t]));
+const TALK_TOPICS=[['intro','🙋','自我介紹'],...['greet','polite','feel','food','plan','travel','phone','opinion','work','verbs','chat'].filter(c=>CAT[c]).map(c=>[c,CAT[c].icon,CAT[c].zh])];
+const talkTopic=c=>TALK_TOPICS.find(x=>x[0]===c)||[c,'🎙️',''];
+const mmss=s=>`${Math.floor(s/60)}:${pad(Math.floor(s%60))}`;
+let T=null;
+function talkCard(){
+  if(!TALK.length)return'';
+  const done=TALK.filter(t=>store.talk[t.id]).length;
+  return`<div class="card" id="talkCard"><h2>🎙️ 開口說</h2><p class="muted">用自己的話回答常見問題，每題最多 1 分鐘。說完會告訴你說了幾個字、用到哪些 App 裡的片語；不知道怎麼說時，先看範例回答。（練過 ${done} / ${TALK.length} 題）</p>
+   <div class="tgrid">${TALK_TOPICS.map(([c,ic,zh])=>{const ts=TALK.filter(t=>t.c===c);if(!ts.length)return'';const n=ts.filter(t=>store.talk[t.id]).length;return`<button class="tp" data-tc="${c}"><span>${ic} ${esc(zh)}</span><small class="muted">${n===ts.length?'✅ ':''}${n}/${ts.length}</small></button>`}).join('')}</div></div>`;
+}
+/* 今日頁建議：還沒練過的題目（自我介紹優先），都練過就隨機 5 題 */
+function nextTalk(){
+  for(const [c,,zh] of TALK_TOPICS){const ts=TALK.filter(t=>t.c===c&&!store.talk[t.id]);if(ts.length)return[ts.slice(0,5).map(t=>t.id),zh]}
+  return[shuffle(TALK).slice(0,5).map(t=>t.id),'隨機 5 題'];
+}
+function openTalk(ids,title){
+  ids=ids.filter(id=>TBYID[id]);if(!ids.length)return toast('沒有可以練的題目');
+  openOverlay();T={ids,i:0,title,tok:0,st:'ready',sum:[],msg:''};drawTalk();speakP(TBYID[ids[0]].q);
+}
+const talkText=()=>[T.pf,T.sf,T.si].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
+const talkNow=()=>T.el+(T.st==='rec'?(Date.now()-T.t0)/1000:0);
+const talkLive=()=>{const a=[T.pf,T.sf].filter(Boolean).join(' ');return a||T.si?`${esc(a)} <span class="muted">${esc(T.si||'')}</span>`:'<span class="muted">（開始說吧，說的話會出現在這裡）</span>'};
+function drawTalk(){
+  const el=$('#study');
+  if(T.st==='end')return drawTalkEnd();
+  const t=TBYID[T.ids[T.i]],[,ic,tz]=talkTopic(t.c),lim=store.set.talkSec,st=T.st;
+  const chips=(ids,cls)=>ids.map(id=>`<button class="chip ${cls||''}" data-ph="${id}">${esc(BYID[id].p)}</button>`).join('');
+  const model=open=>`<details class="tkm"${open?' open':''}><summary>💡 範例回答</summary><p>${esc(t.a)} <button class="ib" data-a="sayA" aria-label="念範例回答">🔊</button></p><p class="muted">${esc(t.az)}</p></details>`;
+  let body='';
+  if(st==='ready'){
+    body=`${T.msg?`<p class="tkmsg">${esc(T.msg)}</p>`:''}
+     <div class="row center"><button class="btn pri big" id="tkGo">${SR?'🎤 開始說':'⏱ 開始計時'}</button></div>
+     <div class="row center small"><label>最多 <select id="tkSec">${[30,60,90,120].map(v=>`<option value="${v}" ${lim===v?'selected':''}>${v<60?v+' 秒':v/60+' 分鐘'}</option>`).join('')}</select></label></div>
+     <p class="muted small">${SR?'想到什麼就說，不用停下來等；說不出來時，先看下面的範例回答。':'這個瀏覽器不支援語音辨識：可以自己計時說一說，再看範例回答對照。'}</p>${IOS&&SR?'<p class="muted small">iPhone 如果沒有反應：設定 › 一般 › 鍵盤 › 打開「啟用聽寫」。</p>':''}
+     <h2>可以用的片語</h2><div class="chips">${chips(t.ph)}</div>${model(false)}`;
+  }else if(st==='rec'||st==='paused'||st==='finishing'){
+    const sec=talkNow();
+    body=`<div class="tktime"><b id="tkClock">${mmss(sec)}</b> / ${mmss(lim)}</div><div class="bar"><i id="tkBar" style="width:${Math.min(100,sec/lim*100)}%"></i></div>
+     ${SR?`<div class="tklive" id="tkLive">${talkLive()}</div>`:'<p class="muted">自己說說看，說完按「說完了」。</p>'}
+     ${st==='paused'?`<p class="tkmsg">⏸ 語音辨識停了${T.err&&T.fresh?`：${esc(recErr(T.err))}`:T.err==='network'?'（網路不穩）':''}。按「🎤 繼續說」接著說，或按「說完了」看結果。</p>`:''}
+     <div class="row center">${st==='paused'?'<button class="btn pri" id="tkResume">🎤 繼續說</button>':''}<button class="btn big ${st==='paused'?'':'pri'}" id="tkStop" ${st==='finishing'?'disabled':''}>■ 說完了</button></div>
+     <h2 class="tkh">可以用的片語</h2><div class="chips">${chips(t.ph)}</div>`;
+  }else{
+    const r=T.res,sug=t.ph.filter(id=>!r.ph.includes(id)),last=T.i>=T.ids.length-1;
+    body=(SR&&!r.w?`<h2>🤔 沒有聽到你說話</h2><p class="muted">靠近手機、說大聲一點，再按「🔁 再說一次」。${IOS?'iPhone 請確認已經打開「啟用聽寫」。':''}</p>`
+     :`<h2>👏 說完了！</h2><div class="kpis"><div><b>${r.sec}</b><span>秒</span></div>${SR?`<div><b id="tkW">${r.w}</b><span>個字</span></div><div><b>${r.ph.length}</b><span>用到的片語</span></div>`:''}</div>
+      ${r.wpm?`<p class="muted small">大約每分鐘 ${r.wpm} 個字。</p>`:''}
+      ${r.prev?`<p class="muted small">上次（${md(r.prev.d)}）說了 ${r.prev.w} 個字${r.w>r.prev.w?`，這次多了 ${r.w-r.prev.w} 個 👍`:''}。</p>`:''}
+      ${r.ph.length?`<p>用到的片語：</p><div class="chips">${chips(r.ph,'on')}</div>`:''}
+      ${sug.length?`<p class="muted">下次可以試著用：</p><div class="chips">${chips(sug)}</div>`:''}
+      ${r.tx?`<details><summary>你說的內容</summary><p class="tklive">${esc(r.tx)}</p></details>`:''}`)
+     +model(true)
+     +`<div class="row center"><button class="btn" id="tkAgain">🔁 再說一次</button>${last?'<button class="btn pri" id="tkFin">完成</button>':'<button class="btn pri" id="tkNext">下一題 ▶</button>'}</div>`;
+  }
+  el.innerHTML=`<div class="in">
+   <div class="qhead"><button class="btn sm" id="tkX">✕ 結束</button><span class="muted">🎙️ ${esc(T.title)}${T.ids.length>1?`・第 ${T.i+1} / ${T.ids.length} 題`:''}</span></div>
+   <div class="card"><div class="muted small">${ic} ${esc(tz)}</div><div class="qtext tkq">${esc(t.q)} <button class="ib" data-a="sayQ" aria-label="念題目">🔊</button></div><div class="muted">${esc(t.qz)}</div></div>
+   <div class="card">${body}</div></div>`;
+  const on=(id,f)=>{const b=$('#'+id);if(b)b.onclick=f};
+  on('tkX',()=>{closeOverlay();T=null});
+  on('tkGo',talkStart);on('tkStop',talkStop);on('tkResume',talkResume);
+  on('tkAgain',()=>{T.st='ready';T.res=null;T.msg='';drawTalk()});
+  on('tkNext',()=>{T.i++;T.st='ready';T.res=null;T.msg='';drawTalk();speakP(TBYID[T.ids[T.i]].q)});
+  on('tkFin',()=>{if(T.ids.length>1){T.st='end';drawTalk()}else{closeOverlay();T=null}});
+  const sel=$('#tkSec');if(sel)sel.onchange=e=>{store.set.talkSec=+e.target.value;save()};
+  $$('#study [data-a="sayQ"]').forEach(b=>b.onclick=()=>{if(T.st==='rec')return;stopSpeak();speakP(t.q)});
+  $$('#study [data-a="sayA"]').forEach(b=>b.onclick=()=>{stopSpeak();speakP(t.a)});
+  /* 說話中點片語：只顯示中文，不念出來（免得被麥克風收進去） */
+  $$('#study [data-ph]').forEach(b=>b.onclick=()=>{const x=BYID[+b.dataset.ph];if(T.st!=='rec')speak(x.p);toast(`${x.p}：${x.zh}`,3000)});
+}
+function talkStart(){
+  stopSpeak();clearInterval(T.timer);
+  Object.assign(T,{st:'rec',pf:'',sf:'',si:'',el:0,t0:Date.now(),err:'',msg:'',res:null,r:null});T.tok++;
+  drawTalk();
+  if(SR)talkRec();
+  if(T.st==='rec')T.timer=setInterval(talkTick,250);
+}
+function talkTick(){
+  if(!T||T.st!=='rec')return;
+  const sec=talkNow(),lim=store.set.talkSec,c=$('#tkClock'),b=$('#tkBar');
+  if(c)c.textContent=mmss(sec);if(b)b.style.width=Math.min(100,sec/lim*100)+'%';
+  if(sec>=lim)talkStop();
+}
+/* 一次辨識：continuous＝連續聽寫；結束（停頓太久、瀏覽器自己停）時還有時間就自動再開一次（auto）。
+   fresh＝你按按鈕開始的這一次還沒聽到任何字：這時出錯才顯示設定說明（自動接上失敗只要按「繼續說」） */
+function talkRec(auto){
+  const tok=T.tok,r=new SR();r.lang='en-US';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
+  T.r=r;recNow=r;T.fresh=!auto;
+  const mine=()=>T&&tok===T.tok&&T.r===r;
+  r.onresult=e=>{if(!mine())return;let f='',n='';for(let i=0;i<e.results.length;i++){const x=e.results[i],s=((x[0]&&x[0].transcript)||'').trim();if(!s)continue;if(x.isFinal)f+=' '+s;else n+=' '+s}
+    T.sf=f.trim();T.si=n.trim();T.fresh=false;const lv=$('#tkLive');if(lv)lv.innerHTML=talkLive()};
+  r.onerror=e=>{if(!mine())return;const er=(e&&e.error)||'error';if(er!=='no-speech'&&er!=='aborted')T.err=er};
+  r.onend=()=>{if(!mine())return;T.pf=talkText();T.sf=T.si='';T.r=null;if(recNow===r)recNow=null;
+    if(T.st==='finishing')return talkShow();
+    if(T.st!=='rec')return;
+    if(T.err)return T.pf?talkPause():talkFail(T.err);
+    if(talkNow()<store.set.talkSec-0.5)talkRec(true);else talkStop();
+  };
+  try{r.start()}catch(x){T.r=null;if(recNow===r)recNow=null;if(T.pf)talkPause();else talkFail('busy')}
+}
+function talkPause(){T.el=talkNow();T.st='paused';clearInterval(T.timer);drawTalk()}
+function talkResume(){T.err='';T.st='rec';T.t0=Date.now();T.tok++;drawTalk();talkRec();if(T.st==='rec')T.timer=setInterval(talkTick,250)}
+function talkFail(e){clearInterval(T.timer);stopRec();T.st='ready';T.msg=recErr(e);drawTalk()}
+function talkStop(){
+  if(!T||(T.st!=='rec'&&T.st!=='paused'))return;
+  if(T.st==='rec')T.el=talkNow();
+  clearInterval(T.timer);
+  const r=T.r;if(!r)return talkShow();
+  T.st='finishing';drawTalk();const tok=T.tok;
+  try{r.stop()}catch(x){}
+  /* 有些瀏覽器停了不會通知：1.5 秒後直接用目前聽到的內容 */
+  setTimeout(()=>{if(!T||T.tok!==tok||T.st!=='finishing')return;if(T.r===r){T.pf=talkText();T.sf=T.si='';T.r=null;try{r.abort()}catch(x){}if(recNow===r)recNow=null}talkShow()},1500);
+}
+function talkShow(){
+  clearInterval(T.timer);
+  const t=TBYID[T.ids[T.i]],tx=SR?talkText():'',w=words(tx).length,sec=Math.max(1,Math.round(T.el)),ph=findPhrases(tx);
+  const prev=store.talkLog.filter(x=>x.id===t.id).pop();
+  T.res={tx,w,sec,ph,wpm:sec>=10&&w?Math.round(w/sec*60):0,prev:prev&&prev.w?prev:null};T.st='done';
+  if(w||!SR){
+    const o=store.talk[t.id]||{n:0,best:0};store.talk[t.id]={n:o.n+1,best:Math.max(o.best||0,w),last:today()};
+    if(w){const e={d:today(),id:t.id,sec,w,ph};if(t.c==='intro')e.tx=tx.slice(0,1500);store.talkLog.push(e);
+      const lg=store.talkLog;while(lg.length>80){const i=lg.findIndex(x=>!x.tx);if(i<0)break;lg.splice(i,1)}}
+    T.sum.push({sec,w,ph});addPractice(1);save();
+  }
+  drawTalk();
+}
+/* 連續好幾題：最後顯示總共說了多久、幾個字、用到哪些片語 */
+function drawTalkEnd(){
+  const s=T.sum,sec=s.reduce((a,x)=>a+x.sec,0),w=s.reduce((a,x)=>a+x.w,0),ph=[...new Set(s.flatMap(x=>x.ph))];
+  $('#study').innerHTML=`<div class="in"><div class="card center"><h2>🎉 ${esc(T.title)}：完成 ${s.length} 題</h2>
+   <div class="kpis"><div><b>${mmss(sec)}</b><span>總共說了</span></div><div><b>${w}</b><span>個字</span></div><div><b>${ph.length}</b><span>用到的片語</span></div></div>
+   ${ph.length?`<p></p><div class="chips">${ph.map(id=>`<button class="chip on" data-ph="${id}">${esc(BYID[id].p)}</button>`).join('')}</div>`:''}
+   <p class="muted">${sec>=240?'差不多是 5 分鐘的聊天了，很棒！':'每題都說滿 1 分鐘，5 題就是 5 分鐘的聊天。'}</p>
+   <div class="row center"><button class="btn" id="tkRe">🔁 再練一次</button><button class="btn pri" id="tkDone">結束</button></div></div></div>`;
+  $('#tkRe').onclick=()=>{Object.assign(T,{i:0,sum:[],st:'ready',res:null,msg:''});drawTalk();speakP(TBYID[T.ids[0]].q)};
+  $('#tkDone').onclick=()=>{closeOverlay();T=null};
+  $$('#study [data-ph]').forEach(b=>b.onclick=()=>{const x=BYID[+b.dataset.ph];speak(x.p);toast(`${x.p}：${x.zh}`,3000)});
+}
 /* ---------- 9 聽力自動播放 ----------
    每個片語：英文 → 中文（手機有中文語音時）→ 例句，可以設定念 1 或 2 次。播放時讓螢幕保持開著（支援的手機會自動做）。 */
 let L=null,wakeLock=null;
 async function lockScreen(on){try{if(on&&!wakeLock&&'wakeLock' in navigator){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}else if(!on&&wakeLock){const w=wakeLock;wakeLock=null;await w.release()}}catch(e){wakeLock=null}}
-function stopAll(){stopSpeak();stopRec();if(D)D.tok++;if(L)L.tok++;lockScreen(false)}
+function stopAll(){stopSpeak();stopRec();if(D)D.tok++;if(L)L.tok++;if(T){T.tok++;clearInterval(T.timer)}lockScreen(false)}
 function startListen(ids,title){
   if(!ids.length)return toast('沒有可以播放的片語');
   openOverlay();L={ids:ids.slice(),i:0,tok:0,paused:false,done:false,title};drawListen();playListen();
@@ -581,6 +802,11 @@ function renderStats(){
    <div class="card"><h2>各情境</h2>${window.CATS.map(c=>{const a=P.filter(x=>x.c===c.id),n=a.filter(x=>rec(x.id)).length;return`<div class="lvrow"><span>${c.icon} ${c.zh}</span><div class="bar"><i style="width:${n/a.length*100}%"></i></div><span class="muted">${n}/${a.length}</span></div>`}).join('')}</div>
    <div class="card"><h2>🔁 常忘的片語</h2>${(()=>{const w=weakList(10);return w.length?`<p class="muted">答錯過最多次的 ${w.length} 個，多練幾次就會記住。</p>${w.map(x=>`<div class="wk">${lvTag(x.lv)} <b>${esc(x.p)}</b> <span class="muted">${esc(x.zh)}</span><span class="wkn">✗ ${rec(x.id).ng}</span></div>`).join('')}<div class="row" style="margin-top:8px"><button class="btn pri" id="wkSpeak">🎤 口說練這些</button><button class="btn" id="wkListen">🎧 聽這些</button></div>`:'<p class="muted">目前沒有常忘的片語 👍</p>'})()}</div>
    <div class="card"><h2>🎭 對話練習</h2>${(()=>{const ds=DLG.filter(d=>store.dlg[d.id]),good=ds.filter(d=>store.dlg[d.id].best>=80).length;return`<div class="kpis"><div><b>${ds.length}</b><span>練過</span></div><div><b>${good}</b><span>80 分以上</span></div><div><b>${DLG.length}</b><span>全部</span></div></div>`})()}</div>
+   <div class="card" id="tkStats"><h2>🎙️ 開口說</h2>${(()=>{const lg=store.talkLog,n=TALK.filter(t=>store.talk[t.id]).length,it=lg.filter(x=>x.id==='t-intro-1');
+     const its=it.length>5?[it[0],...it.slice(-4)]:it;
+     return`<div class="kpis"><div><b>${n}</b><span>練過的題目</span></div><div><b>${mmss(lg.reduce((a,x)=>a+x.sec,0))}</b><span>總共說了</span></div><div><b>${lg.reduce((a,x)=>a+x.w,0)}</b><span>個字</span></div></div>
+     <p><b>自我介紹紀錄</b>${it.length>5?' <span class="muted small">（第一次和最近 4 次）</span>':''}</p>${its.length?its.map(x=>`<details class="tkr"><summary>${md(x.d)}・${x.sec} 秒・${x.w} 個字・${x.ph.length} 個片語</summary><p class="small">${esc(x.tx||'')}</p></details>`).join(''):'<p class="muted">還沒做過。先做一次 1 分鐘自我介紹當起點（對話頁 › 🎙️ 開口說 › 自我介紹）。</p>'}
+     ${lg.length?`<p><b>最近練習</b></p>${lg.slice(-5).reverse().map(x=>{const t=TBYID[x.id];return t?`<div class="wk"><span>${md(x.d)} ${talkTopic(t.c)[1]}</span><span class="muted">${esc(t.q)}</span><b class="tkw">${x.w} 字</b></div>`:''}).join('')}`:''}`})()}</div>
    <div class="card"><h2>最近 7 天</h2><div style="display:flex;gap:6px;align-items:flex-end;height:90px">${days.map(d=>`<div style="flex:1;text-align:center"><div style="background:var(--pri);height:${d[1]/mx*64}px;border-radius:4px 4px 0 0"></div><small class="muted">${d[0]}<br>${d[1]}</small></div>`).join('')}</div></div>
    <div class="card"><h2>⚙️ 設定</h2>
     <div class="row"><span>🎯 3 個月計畫</span>${store.plan?`<span class="muted">${md(store.plan.start)} 開始</span><button class="btn sm" id="sPlanEnd">結束計畫</button>`:'<span class="muted">還沒開始（在今日頁開始）</span>'}</div><p></p>

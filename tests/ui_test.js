@@ -12,7 +12,26 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
     Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { setTimeout(() => u.onend && u.onend(), 5) }, cancel() {}, getVoices: () => [{ name: 'Test US', lang: 'en-US' }, { name: 'Test TW', lang: 'zh-TW' }], onvoiceschanged: null }, configurable: true });
     window.SpeechSynthesisUtterance = function (t) { this.text = t };
     // 新版 Chromium 也有不加前綴的 SpeechRecognition，兩個都換成測試用的
-    window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { setTimeout(() => { this.onresult && this.onresult({ results: [[{ transcript: window.__say || '' }]] }); this.onend && this.onend() }, 20) } abort() {} stop() {} };
+    // 🎙️ 開口說用連續聽寫（continuous）：每次 start 依序用 window.__talk 的一段 {say:[句子], end:true＝說完自己停, err:錯誤}
+    window.__srStarts = 0;
+    window.SpeechRecognition = window.webkitSpeechRecognition = class {
+      start() {
+        window.__srStarts++;
+        if (this.continuous) {
+          const s = (window.__talk || []).shift() || { say: [] };
+          setTimeout(() => {
+            if (s.err) { this.onerror && this.onerror({ error: s.err }); this.onend && this.onend(); return }
+            const res = (s.say || []).map(t => { const r = [{ transcript: t }]; r.isFinal = true; return r });
+            if (res.length) this.onresult && this.onresult({ resultIndex: 0, results: res });
+            if (s.end || this.stopReq) this.onend && this.onend(); else this.open = true;
+          }, 30);
+          return;
+        }
+        setTimeout(() => { this.onresult && this.onresult({ results: [[{ transcript: window.__say || '' }]] }); this.onend && this.onend() }, 20)
+      }
+      abort() { this.open = false }
+      stop() { if (this.open) { this.open = false; setTimeout(() => this.onend && this.onend(), 10) } else this.stopReq = true }
+    };
   });
   await p.goto(URL0);
   ok(await p.locator('#lvPick .chip').count() === 5, '今日頁：五個級別');
@@ -127,6 +146,60 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   ok(await p.locator('#dNextDlg').count() === 1, '對話練好後可以直接「▶ 下一段」');
   await p.click('#dBack');
   ok((await p.locator('#pg-dlg .dl[data-id="greet-1"]').innerText()).includes('最佳 100 分'), '對話列表顯示最佳分數');
+  // 🎙️ 開口說
+  ok(await p.locator('#talkCard .tp').count() === 12, '對話頁：🎙️ 開口說 12 個主題（自我介紹＋11 種情境）');
+  // App 找片語（你說的話）和 build.py（範例回答）的規則一致：範例回答標的片語 App 都找得到；App 多找到的只有檢查過、合理的（I was so happy＝I'm so happy）
+  const tk = await p.evaluate(() => { const miss = [], extra = []; TALK.forEach(t => { const js = findPhrases(t.a); t.ph.filter(id => !js.includes(id)).forEach(id => miss.push(t.id + ':' + BYID[id].p)); js.filter(id => !t.ph.includes(id)).forEach(id => extra.push(t.id + ':' + BYID[id].p)) }); return { n: TALK.length, miss, extra } });
+  const okExtra = ["t-feel-4:I'm so happy."];
+  ok(tk.n === 56 && !tk.miss.length && tk.extra.every(e => okExtra.includes(e)), `開口說 56 題：範例回答標的片語 App 都找得到${tk.miss.length || tk.extra.length ? '（少：' + tk.miss.join('、') + '；多：' + tk.extra.join('、') + '）' : ''}`);
+  const fp = await p.evaluate(() => ['I ran into my old friend and we ended up eating out', 'Can you give me a ride home?', 'I looked it up online', "I'm sorry to hear that", 'I got stuck in traffic', 'She tried on two jackets', 'Do you want me to show you?'].map(s => findPhrases(s).map(id => BYID[id].p).join('/')));
+  ok(fp.join('|') === "run into/end up/eat out|give someone a ride|look up|I'm sorry to hear that.|stuck in traffic|try on|", `找片語：過去式、someone、look it up、重疊只算長的、me to 不算 Me too（${fp.join(' | ')}）`);
+  await p.locator('#talkCard .tp[data-tc="intro"]').click();
+  ok((await p.locator('#study').innerText()).includes('Tell me about yourself'), '開口說：顯示題目（自我介紹）');
+  await p.evaluate(() => { window.__srStarts = 0; window.__talk = [{ say: ['Hi my name is Alex'], end: true }, { say: ['I like to hang out with friends'] }] });
+  await p.click('#tkGo');
+  await p.waitForFunction(() => window.__srStarts >= 2 && document.querySelector('#tkLive') && document.querySelector('#tkLive').textContent.includes('hang out'), null, { timeout: 5000 });
+  ok((await p.locator('#tkLive').innerText()).includes('Alex'), '開口說：辨識中途停了會自動接著聽，前面說的還在');
+  await p.click('#tkStop');
+  await p.waitForSelector('#tkAgain', { timeout: 5000 });
+  const tr = await p.evaluate(() => ({ w: T.res.w, ph: T.res.ph.map(id => BYID[id].p).join('/'), txt: document.querySelector('#study').innerText }));
+  ok(tr.w === 12 && tr.ph === 'my name is/hang out' && tr.txt.includes('用到的片語'), `開口說：說完顯示字數和用到的片語（${tr.w} 字：${tr.ph}）`);
+  ok(await p.evaluate(() => store.talkLog.length === 1 && store.talkLog[0].tx.includes('Alex') && store.talk['t-intro-1'].n === 1), '開口說：紀錄存下來（自我介紹保留說的內容）');
+  await p.click('#tkFin');
+  ok(await p.locator('#study').isHidden() && (await p.locator('#talkCard').innerText()).includes('練過 1 / 56'), '開口說：完成後回到對話頁，顯示練過幾題');
+  await p.locator('#talkCard .tp[data-tc="verbs"]').click();
+  ok((await p.locator('#study').innerText()).includes('第 1 / 5 題'), '開口說：一個主題連續 5 題');
+  await p.evaluate(() => { window.__talk = [{ say: ['I wake up at seven'], end: true }, { err: 'not-allowed' }, { say: ['and then I get up'] }] });
+  await p.click('#tkGo');
+  await p.waitForSelector('#tkResume', { timeout: 5000 });
+  ok(!(await p.locator('.tkmsg').innerText()).includes('網站設定'), '開口說：自動接不上時（iPhone）停下來讓你按「繼續說」，不顯示權限說明');
+  await p.click('#tkResume');
+  await p.waitForFunction(() => document.querySelector('#tkLive') && document.querySelector('#tkLive').textContent.includes('get up'), null, { timeout: 5000 });
+  await p.click('#tkStop');
+  await p.waitForSelector('#tkNext', { timeout: 5000 });
+  ok(await p.evaluate(() => T.res.ph.map(id => BYID[id].p).join('/') === 'wake up/get up'), '開口說：按「繼續說」接著說的內容也算進去');
+  await p.click('#tkNext');
+  ok((await p.locator('#study').innerText()).includes('第 2 / 5 題'), '開口說：下一題');
+  await p.evaluate(() => { store.set.talkSec = 2; window.__talk = [{ say: ['I like to sleep in on Saturdays'] }] });
+  await p.click('#tkGo');
+  await p.waitForSelector('#tkNext', { timeout: 8000 });
+  ok(await p.evaluate(() => T.res.sec === 2 && T.res.ph.includes(490)), '開口說：時間到自動停止、顯示結果');
+  await p.evaluate(() => { store.set.talkSec = 60; save(); window.__talk = [{ err: 'service-not-allowed' }] });
+  await p.click('#tkNext');
+  await p.click('#tkGo');
+  await p.waitForSelector('.tkmsg', { timeout: 5000 });
+  ok(await p.locator('#tkGo').count() === 1 && (await p.locator('.tkmsg').innerText()).includes('語音辨識'), '開口說：一開始就不能辨識時，說明原因、可以再按一次');
+  await p.evaluate(() => openTalk(['t-chat-1', 't-chat-2'], '測試'));
+  for (let k = 0; k < 2; k++) {
+    await p.evaluate(() => { window.__talk = [{ say: ['These days I watch videos by the way'] }] });
+    await p.click('#tkGo');
+    await p.waitForFunction(() => document.querySelector('#tkLive') && document.querySelector('#tkLive').textContent.includes('videos'), null, { timeout: 5000 });
+    await p.click('#tkStop');
+    await p.waitForSelector(k ? '#tkFin' : '#tkNext', { timeout: 5000 });
+    await p.click(k ? '#tkFin' : '#tkNext');
+  }
+  ok((await p.locator('#study').innerText()).includes('完成 2 題'), '開口說：連續幾題做完，顯示總共說了多久、幾個字、用到的片語');
+  await p.click('#tkDone');
   // 🎧 聽力自動播放
   await p.click('.tabs button[data-pg="today"]');
   await p.click('#goListen');
@@ -155,6 +228,22 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   await p.click('#planPh');
   ok(await p.evaluate(() => S && S.q.every(id => BYID[id].c === 'plan')), '計畫：▶ 練本週主題片語');
   await p.click('#stX');
+  ok(await p.locator('#planTalk').count() === 1 && await p.locator('#planQuiz').count() === 1 && (await p.locator('#pg-today').innerText()).includes('本週學了'), '計畫：有 🎙️ 本週開口說、📝 本週小考，顯示本週學了幾天');
+  await p.click('#planTalk');
+  ok(await p.evaluate(() => T && T.ids.length === 5 && T.ids.every(id => TBYID[id].c === 'plan')), '計畫：🎙️ 本週開口說＝本週主題的 5 題');
+  await p.click('#tkX');
+  await p.click('#planQuiz');
+  ok(await p.evaluate(() => Q && Q.label === '本週小考' && Q.items.length >= 10 && Q.items.every(it => rec(it.x.id))), '計畫：📝 本週小考考學過的片語');
+  for (let k = 0; k < 25 && await p.locator('#qEnd').count() === 0; k++) { await p.locator('#qOpts .opt').first().click(); await p.click('#qN'); }
+  ok((await p.locator('#study').innerText()).includes('本週小考結果'), '計畫：本週小考有結果');
+  await p.click('#qEnd');
+  ok((await p.locator('#pg-today').innerText()).includes('本週小考：最好'), '計畫卡顯示本週小考的成績');
+  await p.evaluate(() => { store.plan.start = addDays(today(), -21); save(); render() });
+  ok(await p.locator('#planIntro').count() === 1, '計畫：第 4 週有「🎙️ 檢查點：1 分鐘自我介紹」');
+  await p.evaluate(() => { store.plan.start = addDays(today(), 3); save(); render() });
+  ok((await p.locator('#pg-today').innerText()).includes('✅ 起點') && await p.locator('#planIntro').count() === 1, '計畫開始前：先做 1 分鐘自我介紹當起點（已做過會顯示）');
+  await p.evaluate(() => { store.plan.start = addDays(today(), -28); save(); render() });
+  ok(await p.locator('#goTalk').count() === 1, '今日頁：🎙️ 開口說建議');
   // 🔄 有新版本時的「立即更新」
   await p.evaluate(() => showUpdate());
   ok((await p.locator('#upd').innerText()).includes('立即更新'), '新版本提示有「立即更新」');
@@ -170,6 +259,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   await p.click('#goBackup');
   ok((await p.locator('#bkLast').innerText()).includes('還沒匯出過'), '去備份：顯示還沒匯出過');
   ok((await p.locator('#pg-stats').innerText()).includes('各級別'), '進度頁');
+  ok((await p.locator('#tkStats').innerText()).includes('自我介紹紀錄') && await p.locator('#tkStats details').count() === 1, '進度頁：🎙️ 開口說紀錄（自我介紹每次說了什麼）');
   // 🎤 麥克風測試、結束計畫
   await p.evaluate(() => { window.__say = 'hello' });
   await p.click('#sMic');

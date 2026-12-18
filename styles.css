@@ -94,3 +94,14 @@ label{display:inline-flex;align-items:center;gap:4px;font-size:.92rem}
 .plan .behind{color:var(--bad);font-weight:600}
 .plan .ahead{color:var(--good);font-weight:600}
 .small{font-size:.82rem}
+/* 🎙️ 開口說 */
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tp{display:flex;justify-content:space-between;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px;font-size:.92rem;cursor:pointer;text-align:left;min-height:44px}
+.tkq{font-size:1.15rem;line-height:1.45}
+.tktime{font-size:1.6rem;text-align:center;margin:4px 0 8px;font-variant-numeric:tabular-nums}
+.tklive{min-height:3.2em;margin:10px 0;line-height:1.55;white-space:pre-wrap}
+.tkmsg{color:var(--bad);font-weight:600}
+.tkm{margin-top:12px}
+.tkr summary{font-weight:400;padding:4px 0}
+.tkh{margin-top:16px}
+.tkw{margin-left:auto;font-weight:600}

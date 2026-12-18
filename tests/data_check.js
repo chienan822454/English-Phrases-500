@@ -1,5 +1,6 @@
 // 資料檢查：540 個片語（500 個核心片語＋40 個聊天常用短語）、五級、十一種情境、沒有重複、舊片語編號不變、欄位完整、中文用台灣常用字；
 // 日常對話 22 段（每種情境 2 段、角色輪流、用到 App 的片語、舊對話編號不變）
+// 🎙️ 開口說 56 題（自我介紹 1 題＋11 種情境各 5 題、範例回答至少用到 2 個片語、題目編號不變）
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const dir = process.argv[2] || '..';
 const window = {}; vm.runInNewContext(fs.readFileSync(path.join(dir, 'data.js'), 'utf8'), { window });
@@ -32,4 +33,12 @@ ok(DL.every(d => d.r.length === 2 && d.t && d.te && d.lv >= 1 && d.lv <= 5), '�
 ok(DL.every(d => d.l.every(x => x[1].trim() && x[2].trim() && /[.!?]$/.test(x[1]))), '每句都有英文、中文和句尾標點');
 ok(DL.every(d => d.ph.length >= 3 && d.ph.every(id => P.some(r => r[0] === id))), '每段至少用到 3 個 App 裡的片語');
 ok(!DL.some(d => d.l.some(x => /[着妳裏]/.test(x[2]))), '對話中文用台灣常用字');
+const TK = window.TALK;
+ok(TK.length === 56 && TK.filter(t => t.c === 'intro').length === 1 && window.CATS.every(c => TK.filter(t => t.c === c.id).length === 5), `開口說 56 題：自我介紹 1 題＋每種情境 5 題（${TK.length}）`);
+ok(new Set(TK.map(t => t.id)).size === TK.length && TK.every(t => /^t-[a-z]+-\d+$/.test(t.id)), '開口說題目編號沒有重複');
+const tfx = JSON.parse(fs.readFileSync(path.join(dir, 'tests', 'fixtures', 'talk_v1.json'), 'utf8'));
+ok(Object.keys(tfx).length === 56 && Object.entries(tfx).every(([id, q]) => TK.some(t => t.id === id && t.q === q)), 'V1.5.0 的開口說題目編號不變（練習紀錄用編號記錄）');
+ok(TK.every(t => t.q.trim() && t.qz.trim() && t.a.trim() && t.az.trim() && /[.!?"]$/.test(t.a)), '每題都有中英文問題和範例回答');
+ok(TK.every(t => t.ph.length >= 2 && t.ph.every(id => P.some(r => r[0] === id))), '每個範例回答至少用到 2 個 App 裡的片語');
+ok(!TK.some(t => /[着妳裏]/.test(t.qz + t.az)), '開口說中文用台灣常用字');
 process.exit(fail ? 1 : 0);
