@@ -10,6 +10,8 @@
 @media(max-width:700px){.layout{grid-template-columns:minmax(0,1fr)}.layout .mission{grid-row:1}.hero{min-block-size:205px;border-radius:15px}.hero-art{inline-size:92%;opacity:.74}.hero::after{background:linear-gradient(90deg,#163e34fb 5%,#163e34e8 58%,#163e3440)}.wrap{padding-block-start:10px}.inner{min-block-size:53px}.btn{padding-inline:9px}.top .btn{font-size:.76rem;padding-inline:7px}.utility .btn{font-size:.80rem}.hud{margin-block-end:8px}.hud b{font-size:.9rem}.pill{font-size:.65rem}.target-line .en,.reply-guide .en{font-size:1.02rem}.act-nav>summary{padding-block:7px}}
 @media(max-width:350px){.brand small{display:none}.crest{inline-size:26px}.top .btn{min-block-size:40px}.inner,.wrap{padding-inline:9px}.hero-meta{font-size:.83rem}}
 .top .btn[aria-pressed=true]{background:#386554;border-color:#8cbfa9;color:var(--white)}
+
+.mic-test-card #test-environment{margin-block:0 8px}.mic-test-card #test-advice{margin-block:9px}.mic-test-card audio{inline-size:100%;min-inline-size:0;margin-block:10px 2px}.mic-test-card .test-notice{color:var(--leaf);background:var(--wash);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-block:8px 0}.mic-hint{margin-block:6px 0}
 </style>
 </head>
 <body>
@@ -17,13 +19,21 @@
 <main class="wrap">
 <section class="hero" aria-labelledby="title"><svg class="hero-art" viewBox="0 0 660 294" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#1b5d51"/><stop offset="1" stop-color="#72a88b"/></linearGradient><pattern id="stars" width="49" height="39" patternUnits="userSpaceOnUse"><circle cx="10" cy="14" r=".9" fill="#e9dab2" opacity=".45"/></pattern><g id="pine"><path d="M0 2l-13 20h6L-21 38h42L7 22h6Z" fill="#235748"/><path d="M-2 37h4v9h-4Z" fill="#173e34"/></g><g id="house"><path fill="#f4d8a4" d="M4 27h53v40H4Z"/><path fill="#9f593d" d="M-3 27 31 1l35 26Z"/><path fill="#5e795e" d="M25 46h13v21H25Z"/><path fill="#d98d58" d="M11 34h9v10h-9zm32 0h9v10h-9z"/></g></defs><path d="M0 0H660V294H0Z" fill="url(#sky)"/><path d="M190 0H660V178H190Z" fill="url(#stars)"/><circle cx="538" cy="71" r="43" fill="#f1c775"/><path d="m177 183 109-93 51 40 78-68 122 100 61-52 62 49v135H177Z" fill="#457e65"/><path d="m375 103 40-41 47 40-20-3-13 4-14-13-12 13-9-3Z" fill="#deebd2" opacity=".75"/><path d="M125 221q117-40 257-32 170 4 278-49v154H125Z" fill="#2d644f"/><path d="M168 238q168-37 259-7 125 30 233-12v75H168Z" fill="#62927e"/><path d="M426 294q46-55 102-66 54-11 70-38" fill="none" stroke="#e4c995" stroke-width="4" stroke-dasharray="4 7" opacity=".95"/><path d="M550 259q44-1 88-11m-146 24q55-1 78-5" fill="none" stroke="#b1d0ad" opacity=".65"/><g transform="translate(545 115) scale(1.15)"><use href="#house"/></g><g transform="translate(478 147) scale(.84)"><use href="#house"/></g><g transform="translate(610 154) scale(.7)"><use href="#house"/></g><g transform="translate(465 173) scale(.67)"><use href="#pine"/></g><g transform="translate(637 117) scale(.75)"><use href="#pine"/></g><g transform="translate(384 174) scale(.9)"><use href="#pine"/></g><g transform="translate(421 179) scale(.7)"><use href="#pine"/></g><path d="M500 222v-26m0 0 21 5-21 8" fill="#f1c775" stroke="#f1c775" stroke-width="2"/><path d="M0 294v-31q110 12 214-16t218 47Z" fill="#214e42"/></svg><div><p class="tag">晴灣與白石島 · 互動長篇</p><h1 id="title">晴灣小鎮<span class="hero-sub" lang="en">SUNNY BAY · STORIES ACROSS THE WATER</span></h1><p class="hero-meta">從第一聲你好，到和新朋友交換故事。原版核心片語各有一個劇情練習，五幕由淺入深。</p><div class="row"><button type="button" class="btn gold" id="start">開始冒險 →</button><span id="hero-chapter" class="small">01 · 初到晴灣</span></div></div></section>
 <section class="hud" aria-label="旅程進度"><div><small>目前幕別</small><b id="current-act"></b></div><div><small>完成片語回合</small><b id="phrase-count"></b><br><progress class="gauge" id="bar" max="500" value="0" aria-label="完成片語回合"></progress></div><div><small>完成故事段落</small><b id="scene-count"></b></div></section>
-<div class="row utility"><div class="row"><button type="button" class="btn" id="challenge" aria-pressed="false">先自己答：關</button><button type="button" class="btn" id="map-jump">故事地圖</button></div><button type="button" class="btn" id="progress-btn">備份／還原進度</button></div>
+<div class="row utility"><div class="row"><button type="button" class="btn" id="challenge" aria-pressed="false">先自己答：關</button><button type="button" class="btn" id="map-jump">故事地圖</button><button type="button" class="btn" id="mic-test-btn">麥克風測試</button></div><button type="button" class="btn" id="progress-btn">備份／還原進度</button></div>
 <div class="layout"><section class="panel" id="journey" aria-labelledby="map-title"><p class="tag">Route map</p><h2 id="map-title" tabindex="-1">五幕故事地圖</h2><nav id="map" class="map" aria-label="故事段落"></nav><p class="foot">依序解鎖。已完成的段落可重練，不會重算進度。</p></section><section class="panel mission" id="mission" aria-label="故事練習"></section></div>
-<p class="foot" id="privacy">進度留在這個瀏覽器，不儲存你的回答或音檔。選句、打字和查義可離線；朗讀和聽寫視瀏覽器支援。</p>
+<p class="foot" id="privacy">進度留在這個瀏覽器，不將回答或音檔寫入存檔。選句、打字和查義可離線；朗讀和聽寫視瀏覽器支援。</p>
 </main>
 <dialog class="dialog" id="lookup" aria-labelledby="look-title"><div class="head"><div><p class="tag">Word lookup</p><h2 id="look-title">單字翻譯</h2></div><button type="button" class="btn" data-dialog-close="lookup">關閉</button></div><div class="story"><b class="lookup-en" lang="en" id="look-word"></b><p class="lookup-zh" id="look-meaning"></p><p class="small muted" id="look-extra" hidden></p></div><div class="row"><button type="button" class="btn pri" id="look-read">🔊 讀單字</button><button type="button" class="btn" id="look-slow">🐢 慢讀</button></div><p class="notice" id="look-msg" role="status" hidden></p><p id="look-context" class="lookup-context small muted" lang="en"></p><p class="chip-note">列出常見詞義，實際用法請看原句。</p></dialog>
 <dialog class="dialog" id="book" aria-labelledby="book-title"><div class="head"><div><p class="tag">Phrase guide</p><h2 id="book-title">片語手冊</h2></div><button type="button" class="btn" data-dialog-close="book">關閉</button></div><form id="book-form"><label for="search" class="small muted">查 500 個核心片語（輸入中文或英文）</label><div class="split"><input type="search" class="answer" id="search" maxlength="50" autocomplete="off"><button type="submit" class="btn pri">查找</button></div></form><p class="small muted" id="book-count"></p><ul id="book-list"></ul><div class="row page-controls"><button type="button" class="btn" id="book-prev">← 上一頁</button><button type="button" class="btn" id="book-next">下一頁 →</button></div><p class="notice" id="book-msg" role="status" hidden></p></dialog>
 <dialog class="dialog" id="progress" aria-labelledby="progress-title"><div class="head"><div><p class="tag">Save &amp; restore</p><h2 id="progress-title">搬移長篇進度</h2></div><button type="button" class="btn" data-dialog-close="progress">關閉</button></div><p class="small muted">進度碼只記錄本長篇完成到哪裡，不含回答或音檔，和原版進度分開。</p><div class="story"><label for="progress-code">目前進度碼</label><div class="split"><input type="text" readonly class="answer code" id="progress-code"><button type="button" class="btn" id="copy">複製</button></div></div><form id="restore"><label for="restore-code">貼上長篇進度碼</label><div class="split"><input type="text" class="answer code" id="restore-code" maxlength="36" spellcheck="false" autocomplete="off" placeholder="SB500-…"><button type="submit" class="btn pri">匯入</button></div></form><p class="notice" id="progress-msg" role="status" hidden></p></dialog>
+<dialog class="dialog mic-test-card" id="mic-test" aria-labelledby="test-title" aria-describedby="test-advice">
+ <div class="head"><div><p class="tag">Microphone check</p><h2 id="test-title">麥克風測試</h2></div><button type="button" class="btn" data-dialog-close="mic-test">關閉</button></div>
+ <p id="test-environment" class="small muted"></p>
+ <div class="story"><p>按「開始測試錄音」後說一句英文，再試播確認。這和遊戲的「語音輸入」是兩回事：測試能回放，聽寫會把說的話轉成文字。</p><p class="muted small mic-hint">測試錄音只暫存在這一頁，不上傳、不寫入存檔；關閉測試視窗就丟棄。英文聽寫則使用瀏覽器提供的語音辨識服務，可能需要連網。</p></div>
+ <div class="row"><button type="button" class="btn pri" id="test-start">開始測試錄音</button><button type="button" class="btn" id="test-stop" hidden>停止錄音</button></div>
+ <p class="test-notice small" id="test-msg" role="status" hidden></p><audio id="test-playback" controls aria-label="回放本機測試錄音" hidden></audio>
+ <p id="test-advice" class="small muted"></p>
+</dialog>
 <noscript>請用支援 JavaScript 的瀏覽器開啟，才能遊玩。</noscript>
 <script>
 
@@ -69,7 +79,7 @@ function sync(){const s=scene(),row=acts[s.lv-1];
  $('#current-act').textContent=`${row.label} · ${row.name}`;$('#hero-chapter').textContent=actHeader(s.lv-1);$('#phrase-count').textContent=`${done} / ${total}`;$('#scene-count').textContent=`${completedSceneCount()} / ${scenes.length}`;$('#bar').value=done;
  $('#start').textContent=mode==='play'?'繼續當前練習 →':done===total?'查看故事結局 →':done?'從下一個片語開始 →':'開始冒險 →';
  $('#zh').setAttribute('aria-pressed',String(zh));$('#zh').textContent=zh?'中譯：開':'中譯：關';$('#challenge').setAttribute('aria-pressed',String(challenge));$('#challenge').textContent=challenge?'先自己答：開':'先自己答：關';
- $('#privacy').textContent=saved?'進度留在這個瀏覽器，不儲存你的回答或音檔。選句、打字和查義可離線；朗讀和聽寫視瀏覽器支援。':'這個瀏覽器無法保存到下次開啟，請複製「備份／還原進度」內的進度碼。遊戲不記錄回答或音檔。';
+ $('#privacy').textContent=saved?'進度留在這個瀏覽器，不將回答或音檔寫入存檔。選句、打字和查義可離線；朗讀和聽寫視瀏覽器支援。':'這個瀏覽器無法保存到下次開啟，請複製「備份／還原進度」內的進度碼。遊戲不記錄回答或音檔。';
 }
 function map(){let out='';for(let i=0;i<acts.length;i++){const a=acts[i],tiles=scenes.map((q,k)=>[q,k]).filter(([q])=>q.lv===i+1),n=tiles.filter(([q])=>q.stop<=done).length;
  out+=`<details class="act-nav" ${scene().lv===i+1?'open':''}><summary><span>${n} / ${tiles.length}</span>${i+1}. ${esc(a.label)} · ${esc(a.name)}</summary><ul class="scene-nav">${tiles.map(([q,k])=>`<li><button type="button" class="tile" data-scene="${k}" aria-current="${k===selected}" ${allowed(k)?'':'disabled'}><span aria-hidden="true">${q.ico}</span><span>${esc(q.t)}</span><small>${q.stop<=done?'✓ 已走過':allowed(k)?'可練':'🔒'}</small></button></li>`).join('')}</ul></details>`;
@@ -89,15 +99,149 @@ function submit(useExample){
  clearSpeech();if(current===done){done++;save()}current++;
  mode=current>=scene().stop?'clear':'play';resetTurn();render();focusStory();
 }
-function drawFeedback(){status('#feedback',error);status('#mic-note',micInfo);const m=$('#mic');if(m){m.textContent=mic?'停止聽寫':'🎙️ 語音輸入';m.setAttribute('aria-pressed',String(!!mic))}}
+const MIC_PREVIEW=window.top!==window.self;
+const MIC_FILE=location.protocol==='file:';
+const MIC_IOS=/iP(?:hone|ad|od)/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const TEST_LIMIT=8000;
+const micFallback='也可點回答欄，用裝置的英文鍵盤聽寫或直接打字。';
+const micAccess=()=>MIC_PREVIEW?'目前在內嵌預覽。請下載 HTML，直接用瀏覽器開啟後再測試。':MIC_FILE?'請檢查系統與瀏覽器的麥克風權限；若本機檔不提供權限提示，可先用鍵盤聽寫。':'請檢查此頁與系統的麥克風權限。';
+function dictationError(code){
+ switch(code){
+  case 'not-allowed':case 'NotAllowedError':case 'SecurityError':return '瀏覽器未允許英文聽寫。'+micAccess();
+  case 'service-not-allowed':return MIC_IOS?'此瀏覽器的語音辨識服務未啟用或不可用。可在 Safari 直接開啟，或改用裝置鍵盤聽寫。':'此瀏覽器的語音辨識服務未啟用或不可用。可以先測試麥克風，再改用鍵盤聽寫。';
+  case 'network':return '語音辨識服務連線失敗，不代表麥克風壞了。請檢查網路，或用「麥克風測試」錄一小段確認。';
+  case 'audio-capture':case 'NotReadableError':return '無法擷取麥克風音訊。請確認已連接麥克風、沒有靜音，並檢查系統選用的輸入裝置。';
+  case 'no-speech':return '這次沒有辨識到說話。看到「正在聽」後，靠近麥克風說一句英文再試。';
+  case 'language-not-supported':return '目前的語音辨識不支援美式英文，請改用英文鍵盤聽寫或打字。';
+  case 'aborted':return '聽寫已中止；原來輸入的文字不變。';
+  case 'InvalidStateError':return '聽寫服務還沒準備好，請稍候再試。';
+  case 'timeout':return '等不到語音辨識回應。可先測試麥克風，或用打字繼續。';
+  default:return '這次無法完成聽寫，原來輸入的文字沒有更動。';
+ }
+}
+function drawFeedback(){
+ status('#feedback',error);status('#mic-note',micInfo);
+ const m=$('#mic');if(!m)return;
+ m.textContent=!SR?'🎙️ 語音輸入說明':!mic?'🎙️ 語音輸入':mic.phase==='starting'?'取消啟動':mic.phase==='finishing'?'辨識中…':'說完了';
+ m.disabled=mic?.phase==='finishing';m.setAttribute('aria-pressed',String(!!mic));
+}
 function useMic(){
- if(mic){stopMic();micInfo='已停止；仍可打字。';drawFeedback();return;}
- if(!SR||mode!=='play')return;stopTone();const at=current,sid=selected;let instance;
- try{instance=new SR();const r={sr:instance};mic=r;instance.lang='en-US';instance.interimResults=false;instance.maxAlternatives=1;const good=()=>mic===r&&mode==='play'&&at===current&&sid===selected;
-  const finish=t=>{if(!good())return;clearTimeout(r.timer);mic=null;micInfo=t;drawFeedback()};
-  instance.onresult=e=>{if(!good())return;const txt=String(e.results?.[0]?.[0]?.transcript||'').trim();if(txt){const b=$('#input');b.value=[b.value.trim(),txt].filter(Boolean).join(' ').slice(0,220);draft=b.value;finish('已填入辨識結果，可修改後再送出。')}else finish('沒有聽清楚，可以再試或打字。');};
-  instance.onerror=()=>finish('這次無法聽寫；仍可打字或採用參考回應。');instance.onend=()=>finish('沒有聽清楚，可以再試或打字。');r.timer=setTimeout(()=>{if(good()){stopMic();micInfo='聽寫沒有回應；請再試或打字。';drawFeedback()}},12000);instance.start();micInfo='正在聽寫…';drawFeedback();
- }catch{stopMic();micInfo='無法開始聽寫，可以直接打字。';drawFeedback();}
+ if(mode!=='play')return;
+ if(!SR){openMicTest();return;}
+ if(mic){
+  const active=mic;
+  if(active.phase==='finishing')return;
+  if(active.phase==='starting'){
+   stopMic();micInfo='已取消啟動，沒有變更回答。';drawFeedback();return;
+  }
+  active.finishCapture();return;
+ }
+ clearSpeech();const at=current,sid=selected;
+ try{
+  const instance=new SR(),r={sr:instance,phase:'starting',timer:null};mic=r;
+  instance.lang='en-US';instance.continuous=false;instance.interimResults=false;instance.maxAlternatives=1;
+  const active=()=>mic===r&&mode==='play'&&at===current&&sid===selected;
+  const finish=(msg,abort=false)=>{if(!active())return;clearTimeout(r.timer);mic=null;if(abort){try{instance.abort()}catch{}}micInfo=msg;drawFeedback()};
+  const wait=(ms,cb)=>{clearTimeout(r.timer);r.timer=setTimeout(()=>{if(active())cb()},ms)};
+  r.finishCapture=()=>{
+   if(!active()||r.phase==='finishing')return;
+   r.phase='finishing';micInfo='正在辨識剛才說的英文…';drawFeedback();
+   wait(7500,()=>finish(dictationError('timeout'),true));
+   try{instance.stop()}catch(e){finish(dictationError(e?.name),true)}
+  };
+  const ready=()=>{
+   if(!active()||r.phase!=='starting')return;
+   r.phase='listening';micInfo='正在聽，請說英文。說完可按「說完了」。';drawFeedback();
+   wait(23000,r.finishCapture);
+  };
+  instance.onstart=ready;instance.onaudiostart=ready;
+  instance.onresult=e=>{
+   if(!active())return;
+   const text=Array.from(e.results||[]).filter(x=>x.isFinal!==false).map(x=>String(x[0]?.transcript||'').trim()).filter(Boolean).join(' ');
+   if(!text){finish(dictationError('no-speech'),true);return;}
+   const input=$('#input');if(!input){finish('',true);return;}
+   input.value=[input.value.trim(),text].filter(Boolean).join(' ').slice(0,220);draft=input.value;error='';
+   const wasFinishing=r.phase==='finishing';finish('已填入辨識結果，可以先修改，再按「送出回答」。');
+   if(!wasFinishing){try{instance.stop()}catch{}}
+  };
+  instance.onerror=e=>finish(dictationError(e?.error),true);
+  instance.onnomatch=()=>finish(dictationError('no-speech'),true);
+  instance.onend=()=>finish(dictationError('no-speech'));
+  micInfo='正在啟動麥克風，若出現權限提示請先允許。';drawFeedback();
+  wait(30000,()=>finish(dictationError('timeout'),true));
+  instance.start();
+ }catch(e){stopMic();micInfo=dictationError(e?.name);drawFeedback();}
+}
+let testRecord=null,testClip='';
+const micPanel=()=>$('#mic-test');
+const availableRecorder=()=>typeof navigator.mediaDevices?.getUserMedia==='function'&&typeof window.MediaRecorder==='function';
+const stopTracks=stream=>{for(const track of stream?.getTracks()||[])track.stop()};
+function dropClip(){
+ if(!testClip)return;
+ const el=$('#test-playback');el.pause();el.removeAttribute('src');el.load();URL.revokeObjectURL(testClip);testClip='';
+}
+function testDraw(){
+ const start=$('#test-start'),stop=$('#test-stop'),listen=$('#test-playback');
+ start.disabled=!!testRecord||!availableRecorder();
+ stop.hidden=!testRecord||testRecord.phase==='finishing';
+ stop.textContent=testRecord?.phase==='request'?'取消等待':'停止錄音';
+ listen.hidden=!testClip;
+}
+function clearMicTest(){
+ const r=testRecord;testRecord=null;
+ if(r){clearTimeout(r.timer);if(r.rec?.state==='recording'){try{r.rec.stop()}catch{}}stopTracks(r.stream)}
+ dropClip();testDraw();
+}
+function testError(e){
+ switch(e?.name){
+  case 'NotAllowedError':case 'SecurityError':return '錄音未取得麥克風權限。'+micAccess();
+  case 'NotFoundError':return '找不到麥克風。請確認裝置已連接，並在系統選擇正確的輸入裝置。';
+  case 'NotReadableError':case 'AbortError':return '麥克風暫時無法讀取。請確認裝置接好，並關閉正在獨占麥克風的程式後再試。';
+  default:return '這次無法完成測試錄音。你仍可用鍵盤聽寫或打字。';
+ }
+}
+function openMicTest(){
+ const el=micPanel();if(el.open)return;
+ clearSpeech();drawFeedback();clearMicTest();
+ const environment=MIC_PREVIEW?'內嵌預覽':MIC_FILE?'本機 HTML':'瀏覽器網頁';
+ $('#test-environment').textContent=`開啟方式：${environment}｜英文聽寫：${SR?'瀏覽器提供介面，服務仍可能受限':'此瀏覽器未提供介面'}`;
+ const hint=MIC_PREVIEW?micAccess():MIC_FILE?'本機 HTML 可以玩；但不同瀏覽器對本機檔的錄音與聽寫支援不同。若測試錄音有聲音、聽寫卻失敗，可改用裝置的英文鍵盤聽寫。':'測試錄音有聲音、聽寫卻失敗時，先確認網路和語音辨識服務，也可以改用裝置的英文鍵盤聽寫。';
+ $('#test-advice').textContent=hint;
+ status('#test-msg',availableRecorder()?'':'這個開啟環境不提供麥克風錄音功能。'+(MIC_PREVIEW?micAccess():micFallback));
+ el.showModal();
+}
+async function startMicTest(){
+ if(!micPanel().open||testRecord||!availableRecorder())return;
+ dropClip();const r={phase:'request',timer:null,chunks:[]};testRecord=r;testDraw();
+ status('#test-msg','正在等待麥克風權限…');
+ r.timer=setTimeout(()=>{if(testRecord===r){clearMicTest();status('#test-msg','還沒取得麥克風權限。請在瀏覽器的提示選擇允許後再試。');}},30000);
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  if(testRecord!==r||!micPanel().open){stopTracks(stream);return;}
+  clearTimeout(r.timer);r.stream=stream;
+  const rec=new MediaRecorder(stream);r.rec=rec;
+  rec.ondataavailable=e=>{if(testRecord===r&&e.data?.size)r.chunks.push(e.data)};
+  rec.onerror=e=>{if(testRecord!==r)return;clearMicTest();status('#test-msg',testError(e.error));};
+  rec.onstop=()=>{
+   stopTracks(stream);if(testRecord!==r)return;
+   clearTimeout(r.timer);testRecord=null;
+   if(!micPanel().open||!r.chunks.length){testDraw();status('#test-msg','沒有取得音訊。稍微說久一點，再試一次。');return;}
+   try{testClip=URL.createObjectURL(new Blob(r.chunks,{type:rec.mimeType||r.chunks[0].type}));$('#test-playback').src=testClip;status('#test-msg','測試錄音完成。按播放器的播放鍵，確認有沒有聽到自己的聲音。');}
+   catch{status('#test-msg','已收到音訊，但此瀏覽器無法播放這段測試錄音。');}
+   testDraw();
+  };
+  rec.start();r.phase='recording';testDraw();status('#test-msg','正在錄音，請說一句英文。可提前停止，最長錄 8 秒。');
+  r.timer=setTimeout(()=>{if(testRecord===r)finishMicTest();},TEST_LIMIT);
+ }catch(e){if(testRecord===r){clearMicTest();status('#test-msg',testError(e));}}
+}
+function finishMicTest(){
+ const r=testRecord;if(!r)return;
+ if(r.phase==='request'){clearMicTest();status('#test-msg','已取消等待。若瀏覽器仍顯示權限提示，可關閉該提示。');return;}
+ if(r.phase!=='recording')return;
+ r.phase='finishing';testDraw();status('#test-msg','正在準備回放…');clearTimeout(r.timer);
+ r.timer=setTimeout(()=>{if(testRecord===r){clearMicTest();status('#test-msg','錄音未能完成，請再試一次。');}},3500);
+ try{if(r.rec.state==='recording')r.rec.stop();else throw Error();stopTracks(r.stream);}
+ catch(e){clearMicTest();status('#test-msg',testError(e));}
 }
 function panel(){const s=scene(),a=acts[s.lv-1],h=$('#mission');
  const head=(tag,t=s.t)=>`<div class="head"><div><p class="tag">${esc(tag)}</p><h2 id="mission-title" tabindex="-1">${esc(t)}</h2></div><span class="pill">${s.ico} ${esc(a.label)}</span></div>`;
@@ -109,7 +253,7 @@ function panel(){const s=scene(),a=acts[s.lv-1],h=$('#mission');
  const t=turns[current], at=current-s.start+1, m=s.stop-s.start;
  h.innerHTML=head(`${a.label} · 對話 ${at} / ${m}`)+`<p class="turn-label">第 ${current+1} 個片語回合 · 本段角色 ${esc(s.npc)}</p><details class="story"><summary>查看這段故事前情／對方開場</summary><p>${esc(s.story)}</p><p lang="en">${wordify(s.en)} ${speaker(s.en)}</p>${zh?`<p class="small muted">${esc(s.zh)}</p>`:''}</details><div class="target box"><p class="tag">本輪要用的片語</p><div class="target-line"><p class="en">${wordify(t[1])}</p>${speaker(t[1],'🔊')}</div>${zh?`<p class="small muted">${esc(t[2])}</p>`:''}</div><p class="cue">${esc(t[3])}</p><p class="chip-note">點有底線的單字看翻譯；點「朗讀」不會送出。</p>
   <div class="row"><button type="button" class="btn" id="toggle-example" data-action="example" aria-expanded="${shown}" aria-controls="reply-guide">${shown?'收起參考回應':'顯示參考回應'}</button></div><div id="reply-guide" class="reply-guide" ${shown?'':'hidden'}><p class="speaker">參考回應 · 不限這一種說法</p><p class="en">${wordify(t[4])}</p>${zh?`<p class="small muted">${esc(t[5])}</p>`:''}<div class="row">${speaker(t[4],'🔊 朗讀整句')}<button type="button" class="btn" data-action="take">採用這句 →</button></div></div>
-  <form id="player" class="player-form"><label for="input">或用自己的話（包含本輪片語）</label><input type="text" id="input" class="answer" lang="en" maxlength="220" autocomplete="off" placeholder="Type your reply in English" value="${esc(draft)}"><div class="row"><button class="btn pri" type="submit">送出回答 →</button>${SR?'<button type="button" id="mic" class="btn" aria-pressed="false">🎙️ 語音輸入</button>':''}<button type="button" data-action="pause" class="btn">返回本段</button></div></form><p id="feedback" class="notice" role="status" hidden></p><p id="mic-note" class="plain-status" role="status" hidden></p>`;
+  <form id="player" class="player-form"><label for="input">或用自己的話（包含本輪片語）</label><input type="text" id="input" class="answer" lang="en" maxlength="220" autocomplete="off" placeholder="Type your reply in English" value="${esc(draft)}"><div class="row"><button class="btn pri" type="submit">送出回答 →</button><button type="button" id="mic" class="btn" aria-pressed="false">🎙️ 語音輸入</button><button type="button" data-action="pause" class="btn">返回本段</button></div></form><p class="small muted mic-hint">${SR?'語音輸入會填入文字，不會錄成音檔。要確認是否收到聲音，請按上方「麥克風測試」。':'這個瀏覽器不提供網頁聽寫。仍可測試麥克風、使用英文鍵盤聽寫或直接打字。'}</p><p id="feedback" class="notice" role="status" hidden></p><p id="mic-note" class="plain-status" role="status" hidden></p>`;
  $('#player').addEventListener('submit',e=>{e.preventDefault();draft=$('#input').value;submit(false)});$('#input').addEventListener('input',e=>{draft=e.target.value;if(error){error='';drawFeedback()}});$('#mic')?.addEventListener('click',useMic);drawFeedback();
 }
 function render(){sync();map();panel()}
@@ -153,7 +297,12 @@ document.addEventListener('click',e=>{
   case 'book':book();break;
  }
 });
-window.addEventListener('pagehide',clearSpeech);
+$('#mic-test-btn').addEventListener('click',openMicTest);
+$('#test-start').addEventListener('click',startMicTest);$('#test-stop').addEventListener('click',finishMicTest);
+$('#test-playback').addEventListener('error',()=>{if(testClip)status('#test-msg','這個瀏覽器無法播放測試錄音。請換一個支援的瀏覽器再測試。')});
+$('#mic-test').addEventListener('close',clearMicTest);
+window.addEventListener('pagehide',()=>{clearSpeech();clearMicTest()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;if(mic){stopMic();micInfo='離開此頁時已停止聽寫。';drawFeedback()}if(testRecord){clearMicTest();status('#test-msg','離開此頁時已停止測試錄音。');}});
 render();
 
 </script>
