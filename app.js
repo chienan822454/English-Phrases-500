@@ -4,8 +4,8 @@
          6 片語清單 7 測驗 8 日常對話 Role Play 8b 開口說 8c 追問模式 9 聽力自動播放 10 進度與設定 11 啟動與更新 */
 'use strict';
 /* ---------- 1 版本與工具 ---------- */
-const APP_VERSION='1.6.1';
-const WHATSNEW='🎤 修正追問模式的麥克風：說完按「說完了」會保留剛才說的話（按「取消」才不要）；進度 › 設定 › 麥克風 新增「錄音測試」，錄 5 秒自己的聲音再播放（不上傳、不保存）';
+const APP_VERSION='1.6.2';
+const WHATSNEW='🎙️ 修正錄音測試（進度 › 設定 › 麥克風）：按「允許」麥克風時畫面暫時被擋住，不會再取消錄音；錄好後按「▶ 播放錄音」聽自己的聲音（不上傳、不保存）';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -1093,7 +1093,7 @@ function renderStats(){
     <div class="row"><span>🎯 3 個月計畫</span>${store.plan?`<span class="muted">${md(store.plan.start)} 開始</span><button class="btn sm" id="sPlanEnd">結束計畫</button>`:'<span class="muted">還沒開始（在今日頁開始）</span>'}</div><p></p>
     <div id="micSet"><div class="row"><span>🎙️ 麥克風</span></div>
      <p class="muted small">兩種測試分開做：<b>① 錄音測試</b>錄 5 秒你的聲音，再在這支手機上播放，確認麥克風收得到聲音（不用網路、不上傳、不保存）；<b>② 辨識測試</b>說 Hello，確認瀏覽器能把英文轉成文字（不錄音、不播放，可能要連網路）。</p>
-     <div class="row"><button class="btn sm" id="sRec">🎙️ 錄音測試：錄 5 秒再播放</button><button class="btn sm" id="sRecStop" hidden>■ 停止</button><button class="btn sm" id="sRecDel" hidden>🗑 刪掉錄音</button></div>
+     <div class="row"><button class="btn sm" id="sRec">🎙️ 錄音測試：錄 5 秒再播放</button><button class="btn sm" id="sRecStop" hidden>■ 停止</button><button class="btn sm pri" id="sRecPlayBtn" hidden>▶ 播放錄音</button><button class="btn sm" id="sRecDel" hidden>🗑 刪掉錄音</button></div>
      <div class="say" id="sRecRes" role="status" aria-live="polite"></div><audio id="sRecPlay" controls hidden style="width:100%;margin-top:6px"></audio>
      <div class="row" style="margin-top:8px"><button class="btn sm" id="sMic">🔤 辨識測試：說 Hello</button></div><div class="say" id="sMicRes" role="status" aria-live="polite"></div>
      <p class="muted small">錄音聽得到自己的聲音、辨識卻不行：麥克風是好的，問題在語音辨識（網路、瀏覽器${IOS?'、iPhone 的「啟用聽寫」':''}）；練習時可以直接打字，或用手機鍵盤的 🎤 聽寫鍵（如果有）。</p></div><p></p>
@@ -1109,7 +1109,7 @@ function renderStats(){
   const ws=$('#wkSpeak');if(ws)ws.onclick=()=>startStudy(weakList(10).map(x=>x.id),[],{speak:true});
   const wl=$('#wkListen');if(wl)wl.onclick=()=>startListen(weakList(10).map(x=>x.id),'常忘的片語');
   const pe=$('#sPlanEnd');if(pe)pe.onclick=()=>{if(confirm('結束 3 個月計畫？（學習紀錄不會刪除）')){store.plan=null;save();renderStats()}};
-  $('#sRec').onclick=()=>{const b=$('#sMicRes');if(b)b.textContent='';mtStart()};$('#sRecStop').onclick=mtStop;$('#sRecDel').onclick=()=>mtClose('已刪掉錄音。');
+  $('#sRec').onclick=()=>{const b=$('#sMicRes');if(b)b.textContent='';mtStart()};$('#sRecStop').onclick=mtStop;$('#sRecPlayBtn').onclick=mtPlay;$('#sRecDel').onclick=()=>mtClose('已刪掉錄音。');
   $('#sMic').onclick=()=>{const box=$('#sMicRes');mtClose();if(!SR){box.textContent=recErr('unsupported')+KB_ALT;return}
     box.textContent='⏳ 正在啟動語音辨識…如果瀏覽器問能不能使用麥克風，請按「允許」。';
     recOnce(ph=>{if(ph==='listening')box.textContent='🎤 請說：Hello'}).done.then(alts=>{const r=scoreSpeech('Hello',alts);box.innerHTML=r.score>=80?`✅ 語音辨識可以用！聽到：${esc(r.heard)}`:`聽到：${esc(r.heard||'（沒聽到）')}。再按一次，靠近手機說清楚一點。`}).catch(e=>{if(e!=='cancelled')box.textContent=recErr(e)})};
@@ -1125,6 +1125,8 @@ function renderStats(){
 /* 🎙️ 錄音測試（進度 › 設定 › 麥克風）：你按了才開始，錄最多 5 秒，再在這支手機上播放給你聽。
    不上傳、不保存：錄音只放在這個畫面的記憶體裡；停止、刪掉、重畫設定頁、換頁、開始練習（stopAll）、App 切到背景時，
    馬上關掉麥克風（停止音軌）、刪掉錄音（revokeObjectURL）。權限晚到（已經取消或離開了）也馬上關掉麥克風。
+   V1.6.2：有些手機跳出「允許麥克風」提示時，頁面會暫時變成背景（visibilitychange）；等權限時不因此取消，
+   等到權限時頁面還在背景：馬上關掉麥克風、不錄音，回到前景請使用者再按一次。錄好後不自動播放，按「▶ 播放錄音」才播。
    和「辨識測試：說 Hello」不同：這裡只確認麥克風收得到聲音，不做語音辨識。 */
 const MT_MS={rec:5000,wait:30000,stop:3000};
 let MT=null,mtUrl='',mtAudio=null;
@@ -1139,11 +1141,12 @@ function mtErr(e){const n=e&&e.name;
 function mtDraw(){
   const g=$('#sRec'),s=$('#sRecStop'),d=$('#sRecDel');if(!g)return;
   g.disabled=!!MT;s.hidden=!MT;s.disabled=!!MT&&MT.ph==='stop';s.textContent=MT&&MT.ph==='wait'?'✕ 取消':'■ 停止';d.hidden=!mtUrl||!!MT;
+  const pb=$('#sRecPlayBtn');if(pb)pb.hidden=!mtUrl||!!MT;
 }
 function mtClose(msg){
   const m=MT;MT=null;
-  if(m){clearTimeout(m.timer);const r=m.rec;if(r){r.ondataavailable=r.onstop=r.onerror=null;try{if(r.state!=='inactive')r.stop()}catch(e){}}mtTracks(m.stream)}
-  if(mtAudio){try{mtAudio.pause()}catch(e){}mtAudio.removeAttribute('src');try{mtAudio.load()}catch(e){}mtAudio.hidden=true;mtAudio=null}
+  if(m){clearTimeout(m.timer);const r=m.rec;if(r){r.onstart=r.ondataavailable=r.onstop=r.onerror=null;try{if(r.state!=='inactive')r.stop()}catch(e){}}mtTracks(m.stream)}
+  if(mtAudio){mtAudio.onplaying=mtAudio.onended=mtAudio.onerror=null;try{mtAudio.pause()}catch(e){}mtAudio.removeAttribute('src');try{mtAudio.load()}catch(e){}mtAudio.hidden=true;mtAudio=null}
   if(mtUrl){URL.revokeObjectURL(mtUrl);mtUrl=''}
   if(msg!==undefined)mtSet(msg);mtDraw();
 }
@@ -1157,33 +1160,52 @@ function mtStart(){
   let p;try{p=navigator.mediaDevices.getUserMedia({audio:true})}catch(e){p=Promise.reject(e)}
   Promise.resolve(p).then(stream=>{
     if(MT!==m){mtTracks(stream);return}
-    clearTimeout(m.timer);m.stream=stream;
-    let rec;try{rec=new MediaRecorder(stream);m.rec=rec;rec.start()}catch(e){mtClose('⚠️ 拿得到麥克風，但這個瀏覽器不能錄音測試。可以改用辨識測試，或用手機內建的錄音 App 確認。');return}
+    clearTimeout(m.timer);
+    if(document.hidden){mtTracks(stream);return mtClose(MT_HID)}
+    m.stream=stream;m.ph='start';mtDraw();mtSet('✅ 已允許麥克風，正在開始錄音…');
+    let rec;try{rec=new MediaRecorder(stream)}catch(e){mtClose('⚠️ 拿得到麥克風，但這個瀏覽器不能錄音測試。可以改用辨識測試，或用手機內建的錄音 App 確認。');return}
+    m.rec=rec;
+    const go=()=>{if(MT!==m||m.ph!=='start')return;clearTimeout(m.timer);m.ph='rec';mtDraw();mtSet('🔴 錄音中…請說一句話（最多 5 秒，可以先按「■ 停止」）。');m.timer=setTimeout(()=>{if(MT===m)mtStop()},MT_MS.rec)};
+    rec.onstart=go;
     rec.ondataavailable=e=>{if(MT===m&&e.data&&e.data.size)m.chunks.push(e.data)};
     rec.onerror=e=>{if(MT===m)mtClose(mtErr(e&&e.error))};
     rec.onstop=()=>{
       mtTracks(stream);if(MT!==m)return;
       clearTimeout(m.timer);MT=null;
-      if(!m.chunks.length)return mtClose('沒有錄到聲音資料，請再試一次。');
+      if(!m.chunks.length)return mtClose('⚠️ 已允許麥克風、也開始錄音了，但沒有錄到聲音資料，請再試一次。');
       const a=$('#sRecPlay');
+      const kb=Math.max(1,Math.round(m.chunks.reduce((t,c)=>t+c.size,0)/1024));
       try{mtUrl=URL.createObjectURL(new Blob(m.chunks,{type:rec.mimeType||m.chunks[0].type||''}))}catch(e){return mtClose('⚠️ 錄到聲音了，但這個瀏覽器不能播放這段錄音。')}
-      if(a){mtAudio=a;a.src=mtUrl;a.hidden=false}
-      mtSet('✅ 錄好了：按 ▶ 播放。聽得到自己的聲音＝麥克風收得到聲音；完全沒聲音或只有雜音，請檢查麥克風、音量或靜音模式，再錄一次。');mtDraw();
+      if(a){mtAudio=a;a.onplaying=()=>{if(mtAudio===a)mtSet('🔊 播放中…聽得到自己的聲音＝麥克風收得到聲音。')};a.onended=()=>{if(mtAudio===a)mtSet('播完了。聽得到自己的聲音＝麥克風收得到聲音；完全沒聲音或只有雜音，請檢查麥克風、音量或靜音模式，再錄一次。可以再按「▶ 播放錄音」。')};
+        a.onerror=()=>{if(mtAudio===a&&a.getAttribute('src'))mtSet(MT_PLAYERR)};a.src=mtUrl;a.hidden=false}
+      mtSet(`✅ 錄好了（${kb} KB）：按「▶ 播放錄音」聽聽看（不會自動播放）。聽得到自己的聲音＝麥克風收得到聲音；完全沒聲音或只有雜音，請檢查麥克風、音量或靜音模式，再錄一次。`);mtDraw();
     };
-    m.ph='rec';mtDraw();mtSet('🔴 錄音中…請說一句話（最多 5 秒，可以先按「■ 停止」）。');
-    m.timer=setTimeout(()=>{if(MT===m)mtStop()},MT_MS.rec);
+    try{rec.start()}catch(e){mtClose('⚠️ 已允許麥克風，但錄音沒辦法開始。可以改用辨識測試，或用手機內建的錄音 App 確認。');return}
+    /* 少數瀏覽器不送 start 事件：已經在錄就當作開始；都沒開始就說明 */
+    m.timer=setTimeout(()=>{if(MT!==m||m.ph!=='start')return;if(rec.state==='recording')go();else mtClose('⚠️ 已允許麥克風，但錄音沒有開始，請再試一次。')},MT_MS.stop);
   }).catch(e=>{if(MT===m)mtClose(mtErr(e))});
+}
+const MT_HID='✅ 已允許麥克風。剛才 App 不在畫面上，為了隱私沒有開始錄音（麥克風已關掉）：請再按一次「🎙️ 錄音測試」。';
+const MT_PLAYERR='⚠️ 這段錄音沒辦法播放：請確認手機不是靜音、音量有開，再按一次「▶ 播放錄音」；還是不行，可以再錄一次，或用手機內建的錄音 App 確認麥克風。';
+function mtPlay(){
+  const a=mtAudio;if(!a||!mtUrl||MT)return;
+  stopSpeak();
+  try{a.currentTime=0}catch(e){}
+  let p;try{p=a.play()}catch(e){p=Promise.reject(e)}
+  Promise.resolve(p).catch(()=>{if(mtAudio===a)mtSet(MT_PLAYERR)});
 }
 function mtStop(){
   const m=MT;if(!m)return;
   if(m.ph==='wait')return mtClose('已取消，沒有錄音。');
+  if(m.ph==='start')return mtClose('已停止，沒有錄音。');
   if(m.ph!=='rec')return;
   m.ph='stop';clearTimeout(m.timer);mtDraw();mtSet('⏳ 準備播放…');
   m.timer=setTimeout(()=>{if(MT===m)mtClose('錄音沒有正常結束，請再試一次。')},MT_MS.stop);
   try{m.rec.stop()}catch(e){mtClose(mtErr(e))}
 }
-/* App 切到背景或關掉頁面：停止錄音測試、刪掉錄音 */
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&(MT||mtUrl))mtClose('App 切到背景：已停止錄音測試並刪掉錄音。')});
+/* App 切到背景或關掉頁面：停止錄音測試、刪掉錄音。
+   只有「等權限」時例外：權限提示可能讓頁面暫時變成背景，這時取消就收不到「允許」的結果（等太久照樣逾時） */
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!(MT&&MT.ph==='wait')&&(MT||mtUrl))mtClose('App 切到背景：已停止錄音測試並刪掉錄音。')});
 addEventListener('pagehide',()=>mtClose());
 function applySet(){
   document.documentElement.style.setProperty('--fs',store.set.fs+'px');

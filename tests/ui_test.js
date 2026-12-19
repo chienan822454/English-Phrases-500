@@ -1,6 +1,7 @@
 // 介面測試（Playwright／Chromium）：node tests/ui_test.js 網站網址
 // （含 V1.6.0 💬 追問模式：規則、打字和 🎤 完整一輪、辨識失敗改打字、晚到的辨識結果、離線、不存回答；
-//  V1.6.1：🎤「說完了」保留剛才說的話、「取消」不要、啟動中／逾時、設定頁 🎙️ 錄音測試（Chromium 假麥克風＋模擬權限））
+//  V1.6.1：🎤「說完了」保留剛才說的話、「取消」不要、啟動中／逾時、設定頁 🎙️ 錄音測試（Chromium 假麥克風＋模擬權限）；
+//  V1.6.2：錄音測試等權限時頁面暫時變成背景（模擬 document.hidden）、權限在背景才拿到、▶ 播放錄音）
 const { chromium } = require('playwright');
 const URL0 = process.argv[2] || 'http://localhost:8080/';
 let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) } else console.log('✓ ' + m) };
@@ -452,7 +453,11 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
     Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { setTimeout(() => u.onend && u.onend(), 5) }, cancel() {}, getVoices: () => [] }, configurable: true }); window.SpeechSynthesisUtterance = function (t) { this.text = t };
     // 記下每次拿到的麥克風音軌和建立／刪掉的錄音網址，檢查有沒有關掉、刪掉；__gum＝改用測試用的權限結果
     window.__tracks = []; window.__urls = []; window.__revoked = [];
-    const md = navigator.mediaDevices, real = md.getUserMedia.bind(md);
+    const md = navigator.mediaDevices, real = md.getUserMedia.bind(md); window.__real = real;
+    // V1.6.2：模擬「權限提示讓頁面暫時變成背景」（document.hidden）；__mrN＝建立了幾個 MediaRecorder
+    window.__hid = false; Object.defineProperty(document, 'hidden', { get: () => window.__hid, configurable: true });
+    Object.defineProperty(document, 'visibilityState', { get: () => window.__hid ? 'hidden' : 'visible', configurable: true });
+    const MR = window.MediaRecorder; window.__mrN = 0; window.MediaRecorder = new Proxy(MR, { construct(t, a) { window.__mrN++; return new t(...a) } });
     md.getUserMedia = c => (window.__gum ? window.__gum(c) : real(c)).then(st => { st.getTracks().forEach(t => window.__tracks.push(t)); return st });
     const cu = URL.createObjectURL, ru = URL.revokeObjectURL;
     URL.createObjectURL = o => { const u = cu(o); window.__urls.push(u); return u }; URL.revokeObjectURL = u => { window.__revoked.push(u); ru(u) };
@@ -496,6 +501,53 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   ok((await pm.locator('#sRecRes').innerText()).includes('等麥克風權限') && (await pm.locator('#sRecStop').innerText()).includes('取消'), '錄音測試：等權限時顯示「✕ 取消」');
   await pm.click('#sRecStop'); await pm.waitForTimeout(600);
   ok(await pm.evaluate(() => MT === null && __late.length === 1 && __late[0].readyState === 'ended') && (await pm.locator('#sRecRes').innerText()).includes('已取消'), '錄音測試：取消後才拿到權限，馬上關掉麥克風');
+  // V1.6.2：權限提示讓頁面暫時變成背景（hidden）時，不可以取消等待中的權限要求；回到前景後按「允許」要照常錄音
+  const vis = h => pm.evaluate(h => { window.__hid = h; document.dispatchEvent(new Event('visibilitychange')) }, h);
+  const hold = () => pm.evaluate(() => { window.__gum = c => new Promise((r, j) => { window.__grant = () => window.__real(c).then(r, j) }) });
+  await pm.evaluate(() => { MT_MS.rec = 5000 }); await hold();
+  await pm.click('#sRec'); await vis(true);
+  ok(await pm.evaluate(() => !!MT && MT.ph === 'wait'), '錄音測試：等權限時頁面暫時變成背景（權限提示），繼續等權限，不取消');
+  await vis(false);
+  const n0 = await pm.evaluate(() => { __grant(); return __tracks.length });
+  await pm.waitForFunction(() => document.querySelector('#sRecRes').textContent.includes('錄音中'), null, { timeout: 5000 }).catch(() => {});
+  ok(await pm.evaluate(n0 => MT && MT.ph === 'rec' && MT.rec.state === 'recording' && __tracks.length === n0 + 1 && __tracks[n0].readyState === 'live', n0), '錄音測試：背景→回到前景→允許，照常開始錄音');
+  await pm.waitForTimeout(1200); await pm.click('#sRecStop');
+  await pm.waitForFunction(() => !document.querySelector('#sRecPlay').hidden, null, { timeout: 5000 }).catch(() => {});
+  ok(await pm.evaluate(() => MT === null && __tracks.every(t => t.readyState === 'ended') && !document.querySelector('#sRecPlayBtn').hidden && document.querySelector('#sRecRes').textContent.includes('播放錄音')), '錄音測試：錄好後關掉麥克風，有「▶ 播放錄音」按鈕（不自動播放）');
+  ok(await pm.evaluate(() => document.querySelector('#sRecPlay').paused), '錄音測試：錄好後不自動播放');
+  await pm.evaluate(() => { document.querySelector('#sRecPlay').muted = true });
+  await pm.click('#sRecPlayBtn'); await pm.waitForTimeout(600);
+  ok(await pm.evaluate(() => document.querySelector('#sRecPlay').currentTime > 0 && /播放中|播完/.test(document.querySelector('#sRecRes').textContent)), '錄音測試：按「▶ 播放錄音」播放，顯示正在播放');
+  // 播放失敗：說明怎麼辦（不是沒反應）
+  await pm.evaluate(() => { const a = document.querySelector('#sRecPlay'); a.pause(); a.play = () => Promise.reject(Object.assign(new Error('x'), { name: 'NotAllowedError' })) });
+  await pm.click('#sRecPlayBtn'); await pm.waitForTimeout(100);
+  ok((await pm.locator('#sRecRes').innerText()).includes('沒辦法播放'), '錄音測試：播放失敗時說明怎麼辦');
+  await pm.evaluate(() => { delete document.querySelector('#sRecPlay').play });
+  // 有錄音時 App 切到背景：刪掉錄音
+  const u4 = await pm.evaluate(() => mtUrl); await vis(true); await vis(false);
+  ok(await pm.evaluate(u => mtUrl === '' && __revoked.includes(u) && document.querySelector('#sRecPlay').hidden, u4), '錄音測試：有錄音時 App 切到背景，刪掉錄音');
+  // 錄音中 App 切到背景：馬上停止、關掉麥克風
+  await hold(); await pm.click('#sRec'); await pm.evaluate(() => __grant());
+  await pm.waitForFunction(() => MT && MT.ph === 'rec', null, { timeout: 5000 }).catch(() => {});
+  await vis(true);
+  ok(await pm.evaluate(() => MT === null && __tracks.every(t => t.readyState === 'ended') && mtUrl === ''), '錄音測試：錄音中 App 切到背景，馬上關掉麥克風、不留錄音');
+  await vis(false);
+  // 權限在背景時才拿到：馬上關掉麥克風、不錄音，回到前景說明要再按一次
+  await hold(); await pm.click('#sRec'); await vis(true);
+  const hb = await pm.evaluate(() => { const n = __tracks.length, m = __mrN; return __grant().then(() => new Promise(r => setTimeout(() => r({ n, m }), 300))) });
+  ok(await pm.evaluate(h => MT === null && __tracks.length === h.n + 1 && __tracks[h.n].readyState === 'ended' && __mrN === h.m && mtUrl === '', hb), '錄音測試：權限在背景時才拿到，馬上關掉麥克風，不在背景錄音');
+  await vis(false);
+  ok((await pm.locator('#sRecRes').innerText()).includes('再按一次') && !(await pm.locator('#sRec').isDisabled()), '錄音測試：回到前景說明要再按一次錄音測試');
+  // 在背景等太久：照樣逾時停止；之後才拿到權限也馬上關掉
+  await hold(); await pm.evaluate(() => { MT_MS.wait = 300 }); await pm.click('#sRec'); await vis(true); await pm.waitForTimeout(450); await vis(false);
+  const nLt = await pm.evaluate(() => { const n = __tracks.length; return __grant().then(() => new Promise(r => setTimeout(() => r(n), 200))) });
+  ok(await pm.evaluate(n => MT === null && __tracks[n] && __tracks[n].readyState === 'ended', nLt) && (await pm.locator('#sRecRes').innerText()).includes('等不到麥克風權限'), '錄音測試：背景等太久照樣逾時，晚到的權限馬上關掉麥克風');
+  // 等權限時關掉頁面（pagehide）：取消
+  await pm.evaluate(() => { MT_MS.wait = 30000 }); await hold(); await pm.click('#sRec');
+  await pm.evaluate(() => dispatchEvent(new Event('pagehide')));
+  ok(await pm.evaluate(() => MT === null), '錄音測試：等權限時關掉頁面，取消');
+  await pm.evaluate(() => __grant()); await pm.waitForTimeout(100);
+  ok(await pm.evaluate(() => __tracks.at(-1).readyState === 'ended'), '錄音測試：關掉頁面後才拿到權限，馬上關掉麥克風');
   await pm.evaluate(() => { window.__gum = null; window.MediaRecorder = undefined });
   await pm.click('#sRec');
   ok((await pm.locator('#sRecRes').innerText()).includes('不支援錄音測試') && await pm.evaluate(() => MT === null), '錄音測試：瀏覽器不支援錄音時說明替代方式');
