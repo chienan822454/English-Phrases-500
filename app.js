@@ -4,8 +4,8 @@
          6 片語清單 7 測驗 8 日常對話 Role Play 8b 開口說 8c 追問模式 9 聽力自動播放 10 進度與設定 11 啟動與更新 */
 'use strict';
 /* ---------- 1 版本與工具 ---------- */
-const APP_VERSION='1.6.0';
-const WHATSNEW='💬 新增追問模式（對話頁）：回答一個問題後，App 會依照你說的內容再追問一句，練習把話接下去';
+const APP_VERSION='1.6.1';
+const WHATSNEW='🎤 修正追問模式的麥克風：說完按「說完了」會保留剛才說的話（按「取消」才不要）；進度 › 設定 › 麥克風 新增「錄音測試」，錄 5 秒自己的聲音再播放（不上傳、不保存）';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -78,28 +78,55 @@ function speakP(text,o={}){return new Promise(res=>{
 })}
 function stopSpeak(){try{speechSynthesis.cancel()}catch(e){}}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let recNow=null;
-/* 錄一次音，回傳辨識出的幾種可能（最多 3 種） */
-function recognize(){return new Promise((res,rej)=>{
-  if(!SR){rej('unsupported');return}
-  stopSpeak();stopRec();
-  const r=new SR();r.lang='en-US';r.interimResults=false;r.maxAlternatives=3;recNow=r;
-  let got=false;
-  r.onresult=e=>{got=true;res([...e.results[0]].map(a=>a.transcript))};
-  r.onerror=e=>{if(!got){got=true;rej(e.error||'error')}};
-  r.onend=()=>{if(recNow===r)recNow=null;if(!got){got=true;rej('no-speech')}};
-  try{r.start()}catch(e){got=true;rej('busy')}
-})}
-function stopRec(){const r=recNow;recNow=null;try{r&&r.abort()}catch(e){}}
+let recNow=null,recCtl=null;
+/* 一次辨識的時間上限（毫秒）：start＝等麥克風權限、等辨識服務開始；listen＝開始聽以後（到了就當成按「說完了」）；fin＝說完了以後等結果 */
+const REC_MS={start:30000,listen:20000,fin:8000};
+/* 聽一次（共用）：回傳 {done：Promise（辨識出的幾種可能，最多 3 種）, finish(), cancel(), phase}
+   phase：starting 等權限／服務 → listening 正在聽 → finishing 說完了、等瀏覽器把剛才的話轉成文字 → off 結束
+   finish()＝說完了：用 stop() 讓瀏覽器交回剛才聽到的內容（不丟掉）；cancel()＝取消：abort()，結果不要（Promise 以 'cancelled' 結束，畫面不用顯示錯誤）
+   每一次都有時間上限；結束（取消、逾時、出錯、換下一次）以後才回來的結果、錯誤和通知一律不理 */
+function recOnce(onPhase){
+  const c={phase:'starting',finish(){},cancel(){}};
+  c.done=new Promise((res,rej)=>{
+    if(!SR){c.phase='off';rej('unsupported');return}
+    stopSpeak();stopRec();
+    let r;try{r=new SR()}catch(e){c.phase='off';rej('unsupported');return}
+    r.lang='en-US';r.interimResults=false;r.maxAlternatives=3;recNow=r;recCtl=c;
+    let timer=0;
+    const live=()=>c.phase!=='off';
+    const set=ph=>{c.phase=ph;if(onPhase)try{onPhase(ph)}catch(e){}};
+    const end=(ok,v,abort)=>{if(!live())return;clearTimeout(timer);c.phase='off';if(recCtl===c)recCtl=null;if(recNow===r)recNow=null;if(abort)try{r.abort()}catch(e){}if(ok)res(v);else rej(v)};
+    const wait=(ms,f)=>{clearTimeout(timer);timer=setTimeout(()=>{if(live())f()},ms)};
+    c.cancel=()=>end(false,'cancelled',true);
+    c.finish=()=>{if(!live()||c.phase==='finishing')return;if(c.phase==='starting')return c.cancel();
+      set('finishing');wait(REC_MS.fin,()=>end(false,'timeout',true));try{r.stop()}catch(e){end(false,'error',true)}};
+    const ready=()=>{if(live()&&c.phase==='starting'){set('listening');wait(REC_MS.listen,c.finish)}};
+    r.onstart=r.onaudiostart=r.onsoundstart=r.onspeechstart=ready;
+    r.onresult=e=>{if(!live())return;const x=e&&e.results&&e.results[0],alts=x?[...x].map(a=>String((a&&a.transcript)||'').trim()):[];end(true,alts.length?alts:[''])};
+    r.onnomatch=()=>end(false,'no-speech');
+    r.onerror=e=>end(false,(e&&e.error)||'error');
+    r.onend=()=>end(false,'no-speech');
+    wait(REC_MS.start,()=>end(false,'timeout',true));
+    try{r.start()}catch(e){end(false,'busy')}
+  });
+  return c;
+}
+/* 錄一次音，回傳辨識出的幾種可能（最多 3 種）；被取消時以 'cancelled' 結束 */
+function recognize(){return recOnce().done}
+function stopRec(){const c=recCtl;recCtl=null;if(c)c.cancel();const r=recNow;recNow=null;try{r&&r.abort()}catch(e){}}
 /* iPhone／iPad：朗讀在靜音模式下沒有聲音（瀏覽器自己的音訊設定，網頁改不了，只能提醒）；語音辨識要打開「聽寫」 */
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const IOS_MUTE='🔇 iPhone 開著靜音模式時聽不到朗讀：請關掉靜音（側邊開關或控制中心的鈴聲按鈕），再調大音量。';
 const recErr=e=>e==='not-allowed'?(IOS?'請允許這個網站使用麥克風：Safari 網址列的 aA 按鈕 › 網站設定 › 麥克風 › 允許。':'請允許這個網站使用麥克風（網址列左邊的圖示 › 網站設定 › 麥克風 › 允許）。')
   :e==='service-not-allowed'?(IOS?'iPhone 的語音辨識要先打開「聽寫」：設定 › 一般 › 鍵盤 › 啟用聽寫（或打開 Siri），再試一次。':'這個瀏覽器不能用語音辨識，請改用 Chrome 或 Safari。')
   :e==='unsupported'?'這個瀏覽器不支援語音辨識（可用 Chrome 或 Safari）。'
-  :e==='network'?'語音辨識需要網路，請確認網路連線。'
-  :e==='audio-capture'?'找不到麥克風，請確認沒有其他 App 正在用麥克風。'
+  :e==='network'?'語音辨識需要網路，請確認網路連線（這不代表麥克風壞了）。'
+  :e==='audio-capture'?'找不到麥克風，請確認沒有其他 App 正在用麥克風（可以到 進度 › 設定 › 麥克風 做錄音測試）。'
+  :e==='timeout'?'等不到語音辨識的回應（可能還在等麥克風權限，或辨識服務沒有回應），請再試一次。'
+  :e==='language-not-supported'?'這個瀏覽器的語音辨識不支援英文。'
   :'沒有聽清楚，請再按一次 🎤';
+/* 不能用網頁語音辨識時的替代方式（不保證每支手機的鍵盤都有聽寫鍵） */
+const KB_ALT='也可以直接打字；如果手機鍵盤有 🎤 聽寫鍵，可以用它說英文。';
 const words=s=>s.toLowerCase().replace(/[’]/g,"'").match(/[a-z']+/g)||[];
 /* 評分用：縮寫展開、數字轉成英文字（I'm＝I am、7＝seven），辨識結果和原句寫法不同也算對 */
 const CONTR={"i'm":"i am","you're":"you are","we're":"we are","they're":"they are","he's":"he is","she's":"she is","it's":"it is","that's":"that is","what's":"what is","how's":"how is","who's":"who is","where's":"where is","there's":"there is","here's":"here is","let's":"let us","i'll":"i will","you'll":"you will","we'll":"we will","it'll":"it will","he'll":"he will","she'll":"she will","they'll":"they will","i'd":"i would","you'd":"you would","we'd":"we would","i've":"i have","you've":"you have","we've":"we have","they've":"they have","don't":"do not","doesn't":"does not","didn't":"did not","can't":"can not","cannot":"can not","won't":"will not","isn't":"is not","aren't":"are not","wasn't":"was not","weren't":"were not","couldn't":"could not","shouldn't":"should not","wouldn't":"would not","haven't":"have not","hasn't":"has not","ok":"okay"};
@@ -129,7 +156,7 @@ const scoreLine=r=>`${r.score>=80?'👍':'💪'} ${r.score} 分：${r.html}<br><
 function listen(target,box,cb){
   if(!SR){box.textContent=recErr('unsupported');return}
   box.textContent='🎤 請說：'+target;
-  recognize().then(alts=>{const r=scoreSpeech(target,alts);box.innerHTML=scoreLine(r);cb&&cb(r)}).catch(e=>{box.textContent=recErr(e)});
+  recognize().then(alts=>{const r=scoreSpeech(target,alts);box.innerHTML=scoreLine(r);cb&&cb(r)}).catch(e=>{if(e!=='cancelled')box.textContent=recErr(e)});
 }
 /* 提示：每個字只留第一個字母（by the way → b_ t__ w__） */
 const hintOf=t=>String(t).replace(/[A-Za-z]+/g,w=>w[0]+'_'.repeat(w.length-1));
@@ -383,7 +410,7 @@ function drawCard(){
       recognize().then(alts=>{if(!S||S.q[0]!==x.id)return;const r=scoreSpeech(x.p,alts);S.res=r;
         /* 80 分以上翻到答案；沒說對先不給答案：顯示聽到什麼、自動給提示，讓你再試一次 */
         if(r.score>=80){S.flip=true;S.tryMsg='';drawCard();speak(x.p)}
-        else{S.hint=true;S.tryMsg=`💪 ${r.score} 分　聽到：${esc(r.heard||'（沒聽到）')}<br><small class="muted">看提示再說一次，或按「看答案」。</small>`;drawCard()}}).catch(e=>{box.textContent=recErr(e)})}});
+        else{S.hint=true;S.tryMsg=`💪 ${r.score} 分　聽到：${esc(r.heard||'（沒聽到）')}<br><small class="muted">看提示再說一次，或按「看答案」。</small>`;drawCard()}}).catch(e=>{if(e!=='cancelled')box.textContent=recErr(e)})}});
   if(!S.flip){$('#stFlip').onclick=()=>{S.flip=true;drawCard();speak(x.p)};if(isNew)speak(x.p)}
   else{$('#stOk').onclick=()=>answer(true);$('#stNo').onclick=()=>answer(false)}
 }
@@ -594,7 +621,7 @@ function dlgMic(){
   const [,en]=D.d.l[D.i],i=D.i,tok=D.tok,box=$('#dSay');box.textContent='🎤 請說…';
   recognize().then(alts=>{if(!D||tok!==D.tok||D.i!==i)return;D.res=scoreSpeech(en,alts,D.d.r);D.sc[i]=D.res.score;drawDlg();
     /* 80 分以上：1.2 秒後自動換下一句（像真的對話一樣接下去） */
-    if(D.res.score>=80&&store.set.dlgAuto)setTimeout(()=>{if(D&&tok===D.tok&&D.i===i&&D.res)dlgNext()},1200)}).catch(e=>{if(D&&D.i===i)$('#dSay').textContent=recErr(e)});
+    if(D.res.score>=80&&store.set.dlgAuto)setTimeout(()=>{if(D&&tok===D.tok&&D.i===i&&D.res)dlgNext()},1200)}).catch(e=>{const b=$('#dSay');if(e!=='cancelled'&&b&&D&&tok===D.tok&&D.i===i)b.textContent=recErr(e)});
 }
 function dlgNext(){stopRec();D.res=null;D.i++;roleStep()}
 function finishRole(){
@@ -902,8 +929,10 @@ function fuPick(tid,text){
   if(h.many&&h.seen.size>1)return{k:'multi',id:h.id,en:h.many[0],zh:h.many[1]};
   return{k:'rule',id:h.id,en:h.en,zh:h.zh};
 }
-/* 畫面：FU={tl 題目, i 第幾題, st 'a1' 回答／'a2' 回答追問／'done' 完成, d1／d2 回答（打字或 🎤，送出前可改）, fu 追問, lis 正在聽, tok 這次動作的編號, msg, zh 顯示中文}
-   🎤 不會自動開始；正在聽時不朗讀；按 ■ 停止、換題、結束都會讓還沒回來的辨識結果作廢（tok） */
+/* 畫面：FU={tl 題目, i 第幾題, st 'a1' 回答／'a2' 回答追問／'done' 完成, d1／d2 回答（打字或 🎤，送出前可改）, fu 追問,
+          lis 🎤 狀態（false／'starting' 啟動中、等權限／'listening' 正在聽／'finishing' 說完了、轉成文字中）, mic 這次辨識, tok 這次動作的編號, msg, zh 顯示中文}
+   🎤 不會自動開始；正在聽時不朗讀、不能送出；「■ 說完了」＝把剛才說的話放進框裡（不自動送出，框裡打好的字保留）；
+   「✕ 取消」、改剛才的回答、換題、結束＝這次不要，還沒回來的辨識結果作廢（tok）；辨識結果只放進開始聽的那一步的框裡 */
 let FU=null;
 const fuTopics=()=>FU_TOPICS.filter(t=>TBYID[t.id]);
 function fuCard(){
@@ -916,26 +945,33 @@ function openFu(i){
   const tl=fuTopics();if(!tl[i])return;
   openOverlay();FU={tl,i,tok:0,zh:true};fuReset();drawFu();fuSay(TBYID[tl[i].id].q);
 }
-function fuReset(){Object.assign(FU,{st:'a1',d1:'',d2:'',fu:null,lis:false,msg:''});FU.tok++}
+function fuReset(){fuStopMic();Object.assign(FU,{st:'a1',d1:'',d2:'',fu:null,lis:false,mic:null,msg:''});FU.tok++}
 function fuSay(t){if(FU&&!FU.lis){stopSpeak();speakP(t)}}
-function fuStopMic(){if(FU&&FU.lis){FU.tok++;FU.lis=false;stopRec()}}
+function fuStopMic(){if(FU&&(FU.lis||FU.mic)){FU.tok++;FU.lis=false;const c=FU.mic;FU.mic=null;if(c)c.cancel()}}
+function fuCancelMic(){if(!FU||!FU.lis)return;fuStopMic();FU.msg='已取消：這次說的不算，框裡的字沒有改。';drawFu()}
 function drawFu(){
   const tp=FU.tl[FU.i],t=TBYID[tp.id],st=FU.st,lis=FU.lis,zh=s=>FU.zh?`<div class="zh">${esc(s)}</div>`:'';
   const me=(s,lb)=>`<div class="bub br"><small class="who">${lb}</small><div class="en fume">${esc(s)}</div></div>`;
   const app=(en,z,a)=>`<div class="bub bl"><small class="who">App 追問</small><div class="en"><b>${esc(en)}</b> <button class="ib" data-a="${a}" aria-label="念追問" ${lis?'disabled':''}>🔊</button></div>${zh(z)}</div>`;
-  const box=(v,go)=>`<textarea id="fuIn" maxlength="${FU_MAX}" rows="3" placeholder="按 🎤 用說的，或直接打英文" aria-label="你的回答（英文）">${esc(v)}</textarea>
-   <div class="row center">${SR?`<button class="btn" id="fuMic">${lis?'■ 停止聽':'🎤 說出來'}</button>`:''}${go}</div>
-   ${lis?'<p class="muted small">🎤 正在聽…說完會自動停（也可以先按「■ 停止聽」）。</p>':''}
-   ${FU.msg?`<p class="tkmsg" id="fuMsg">${esc(FU.msg)}</p>`:''}
-   <p class="muted small">${SR?'辨識出來的字會放進上面的框，送出前可以改；辨識不出來時直接打字也可以。':'這個瀏覽器不支援語音辨識：請直接打字回答。'}</p>`;
+  const mic=!SR?'':lis==='listening'?'<button class="btn pri" id="fuMic">■ 說完了</button>':lis==='finishing'?'<button class="btn" id="fuMic" disabled>⏳ 轉成文字中…</button>'
+   :lis?'<button class="btn" id="fuMic" disabled>⏳ 啟動麥克風…</button>':'<button class="btn" id="fuMic">🎤 說出來</button>';
+  const live=lis==='listening'?'🎤 正在聽，請說英文。說完按「■ 說完了」（停一下也會自動結束）；按「✕ 取消」就不要這次說的。'
+   :lis==='finishing'?'⏳ 正在把剛才說的話轉成文字，好了會放進上面的框（不會自動送出）。'
+   :lis?'⏳ 正在啟動麥克風…如果瀏覽器問能不能使用麥克風，請按「允許」。':'';
+  const box=(v,id,lb)=>`<textarea id="fuIn" maxlength="${FU_MAX}" rows="3" placeholder="按 🎤 用說的，或直接打英文" aria-label="你的回答（英文）" ${lis?'readonly':''}>${esc(v)}</textarea>
+   <div class="row center">${mic}${lis?'<button class="btn" id="fuCancel">✕ 取消</button>':''}<button class="btn pri" id="${id}" ${lis?'disabled':''}>${lb}</button></div>
+   <p class="muted small" id="fuLive" role="status" aria-live="polite">${live}</p>
+   ${FU.msg?`<p class="tkmsg" id="fuMsg" role="status">${esc(FU.msg)}</p>`:''}
+   <p class="muted small">${SR?'辨識出來的字會放進上面的框，送出前可以改；辨識不出來時直接打字也可以。':'這個瀏覽器不支援網頁語音辨識：請直接打英文回答。'+KB_ALT}</p>`;
   let body='';
-  if(st==='a1')body=`<h2>你的回答</h2>${box(FU.d1,'<button class="btn pri" id="fuGo">送出，看追問 ▶</button>')}`;
+  if(st==='a1')body=`<h2>你的回答</h2>${box(FU.d1,'fuGo','送出，看追問 ▶')}`;
   else if(st==='a2')body=`<div class="lines">${me(FU.d1,'你')}${app(FU.fu.en,FU.fu.zh,'sayF')}</div><button class="btn sm" id="fuEdit">↩ 改剛才的回答</button>
-   <h2 class="tkh">回答追問</h2>${box(FU.d2,'<button class="btn pri" id="fuFin">✓ 這一輪完成</button>')}`;
+   <h2 class="tkh">回答追問</h2>${box(FU.d2,'fuFin','✓ 這一輪完成')}`;
   else body=`<h2>👏 這一輪完成！</h2><div class="lines">${me(FU.d1,'你')}${app(FU.fu.en,FU.fu.zh,'sayF')}${me(FU.d2,'你')}</div>
    <div class="tktip"><p class="small">💬 真的聊天時，答完可以把問題丟回去：</p><p><b>${esc(tp.back[0])}</b> <button class="ib" data-a="sayB" aria-label="念這句">🔊</button></p>${zh(tp.back[1])}</div>
    <p class="muted small">這裡不打分數、沒有標準答案；想看參考說法，可以到 🎙️ 開口說 看這題的範例回答。</p>
    <div class="row center"><button class="btn" id="fuRe">🔁 再答一次</button><button class="btn pri" id="fuNext">下一題 ▶</button></div>`;
+  const fid=document.activeElement&&document.activeElement.id;
   $('#study').innerHTML=`<div class="in">
    <div class="qhead"><button class="btn sm" id="fuX">✕ 結束</button><span class="muted">💬 追問模式・第 ${FU.i+1} / ${FU.tl.length} 題</span></div>
    <div class="card"><div class="muted small">${tp.ic} ${esc(tp.zh)}</div><div class="qtext tkq">${esc(t.q)} <button class="ib" data-a="sayQ" aria-label="念題目" ${lis?'disabled':''}>🔊</button></div>${FU.zh?`<div class="muted">${esc(t.qz)}</div>`:''}
@@ -943,7 +979,7 @@ function drawFu(){
    <div class="card">${body}</div></div>`;
   const on=(id,f)=>{const b=$('#'+id);if(b)b.onclick=f};
   on('fuX',()=>{FU=null;closeOverlay()});
-  on('fuMic',fuMic);on('fuGo',fuGo);on('fuFin',fuFin);on('fuNext',fuNext);on('fuSkip',fuNext);
+  on('fuMic',fuMic);on('fuCancel',fuCancelMic);on('fuGo',fuGo);on('fuFin',fuFin);on('fuNext',fuNext);on('fuSkip',fuNext);
   on('fuEdit',()=>{if(FU.st!=='a2')return;fuStopMic();FU.st='a1';FU.fu=null;FU.d2='';FU.msg='';drawFu()});
   on('fuRe',()=>{fuReset();drawFu()});
   $('#fuZh').onchange=e=>{FU.zh=e.target.checked;drawFu()};
@@ -951,31 +987,39 @@ function drawFu(){
   $$('#study [data-a="sayQ"]').forEach(b=>b.onclick=()=>fuSay(t.q));
   $$('#study [data-a="sayF"]').forEach(b=>b.onclick=()=>fuSay(FU.fu.en));
   $$('#study [data-a="sayB"]').forEach(b=>b.onclick=()=>fuSay(tp.back[0]));
+  /* 重畫後鍵盤焦點留在 🎤／取消按鈕上（按鈕停用或不見了就移到 🎤） */
+  if(fid==='fuMic'||fid==='fuCancel'){const e=[$('#'+fid),$('#fuMic'),$('#fuCancel')].find(x=>x&&!x.disabled);if(e)e.focus({preventScroll:true})}
 }
-/* 🎤：辨識結果接在框裡現有的字後面（打過的字不會不見）；空的、聽不到或出錯都不算回答 */
+/* 🎤：按一下開始；正在聽時同一個按鈕是「■ 說完了」。辨識結果接在框裡現有的字後面（打過的字不會不見），不自動送出；
+   空的、聽不到或出錯都不算回答 */
 function fuMic(){
   if(!FU||FU.st==='done')return;
-  if(FU.lis){fuStopMic();drawFu();return}
+  if(FU.lis==='listening'){if(FU.mic)FU.mic.finish();return}
+  if(FU.lis)return;
+  const ta=$('#fuIn');if(ta)FU[FU.st==='a1'?'d1':'d2']=ta.value;
   /* f＝這一輪的物件：結束後馬上重開同一題時，新一輪的 tok／題目／步驟可能和舊的一樣，所以也要比對是不是同一個物件 */
   const f=FU,tok=++f.tok,st=f.st,i=f.i,k=st==='a1'?'d1':'d2',mine=()=>FU===f&&tok===f.tok&&f.st===st&&f.i===i;
-  FU.lis=true;FU.msg='';drawFu();
-  recognize().then(alts=>{
+  f.lis='starting';f.msg='';
+  const c=recOnce(ph=>{if(mine()&&f.mic===c){f.lis=ph;drawFu()}});f.mic=c;
+  drawFu();
+  c.done.then(alts=>{
     if(!mine())return;
-    FU.lis=false;const s=String(alts[0]||'').trim();
-    if(s)FU[k]=(FU[k].trim()?FU[k].trim()+' ':'')+s;else FU.msg='沒有聽到你說話：請再按 🎤，或直接打字。';
-    FU[k]=FU[k].slice(0,FU_MAX);drawFu();
-  }).catch(e=>{if(!mine())return;FU.lis=false;FU.msg=recErr(e)+'（也可以直接打字回答）';drawFu()});
+    f.lis=false;f.mic=null;const s=String(alts[0]||'').trim();
+    if(s){f[k]=((f[k].trim()?f[k].trim()+' ':'')+s).slice(0,FU_MAX);f.msg='✅ 已放進框裡：可以先修改，再按送出。'}
+    else f.msg='沒有聽到你說話：請再按 🎤，或直接打字。';
+    drawFu();
+  }).catch(e=>{if(!mine())return;f.lis=false;f.mic=null;if(e!=='cancelled')f.msg=recErr(e)+KB_ALT;drawFu()});
 }
 const fuEmpty=r=>r.k==='empty'?'還沒有回答：請按 🎤 說，或打一句英文。':r.k==='noEnglish'?'請用英文回答（追問只看英文）。':'';
 function fuGo(){
-  if(!FU||FU.st!=='a1')return;
+  if(!FU||FU.st!=='a1'||FU.lis)return;
   const ta=$('#fuIn');if(ta)FU.d1=ta.value;
   const r=fuPick(FU.tl[FU.i].id,FU.d1);
   if(fuEmpty(r)){FU.msg=fuEmpty(r);drawFu();return}
   fuStopMic();Object.assign(FU,{st:'a2',fu:r,d1:FU.d1.trim().slice(0,FU_MAX),d2:'',msg:''});drawFu();fuSay(r.en);
 }
 function fuFin(){
-  if(!FU||FU.st!=='a2')return;
+  if(!FU||FU.st!=='a2'||FU.lis)return;
   const ta=$('#fuIn');if(ta)FU.d2=ta.value;
   const r=fuPick(FU.tl[FU.i].id,FU.d2);
   if(fuEmpty(r)){FU.msg=fuEmpty(r);drawFu();return}
@@ -986,7 +1030,7 @@ function fuNext(){if(!FU)return;fuStopMic();stopSpeak();FU.i=(FU.i+1)%FU.tl.leng
    每個片語：英文 → 中文（手機有中文語音時）→ 例句，可以設定念 1 或 2 次。播放時讓螢幕保持開著（支援的手機會自動做）。 */
 let L=null,wakeLock=null;
 async function lockScreen(on){try{if(on&&!wakeLock&&'wakeLock' in navigator){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}else if(!on&&wakeLock){const w=wakeLock;wakeLock=null;await w.release()}}catch(e){wakeLock=null}}
-function stopAll(){stopSpeak();stopRec();if(D)D.tok++;if(L)L.tok++;if(T){T.tok++;clearInterval(T.timer)}if(FU){FU.tok++;FU.lis=false}lockScreen(false)}
+function stopAll(){stopSpeak();stopRec();mtClose();if(D)D.tok++;if(L)L.tok++;if(T){T.tok++;clearInterval(T.timer)}if(FU){FU.tok++;FU.lis=false;FU.mic=null}lockScreen(false)}
 function startListen(ids,title){
   if(!ids.length)return toast('沒有可以播放的片語');
   openOverlay();L={ids:ids.slice(),i:0,tok:0,paused:false,done:false,title};drawListen();playListen();
@@ -1047,7 +1091,12 @@ function renderStats(){
    <div class="card"><h2>最近 7 天</h2><div style="display:flex;gap:6px;align-items:flex-end;height:90px">${days.map(d=>`<div style="flex:1;text-align:center"><div style="background:var(--pri);height:${d[1]/mx*64}px;border-radius:4px 4px 0 0"></div><small class="muted">${d[0]}<br>${d[1]}</small></div>`).join('')}</div></div>
    <div class="card"><h2>⚙️ 設定</h2>
     <div class="row"><span>🎯 3 個月計畫</span>${store.plan?`<span class="muted">${md(store.plan.start)} 開始</span><button class="btn sm" id="sPlanEnd">結束計畫</button>`:'<span class="muted">還沒開始（在今日頁開始）</span>'}</div><p></p>
-    <div class="row"><span>麥克風</span><button class="btn sm" id="sMic">🎤 測試：說 Hello</button></div><div class="say" id="sMicRes"></div><p></p>
+    <div id="micSet"><div class="row"><span>🎙️ 麥克風</span></div>
+     <p class="muted small">兩種測試分開做：<b>① 錄音測試</b>錄 5 秒你的聲音，再在這支手機上播放，確認麥克風收得到聲音（不用網路、不上傳、不保存）；<b>② 辨識測試</b>說 Hello，確認瀏覽器能把英文轉成文字（不錄音、不播放，可能要連網路）。</p>
+     <div class="row"><button class="btn sm" id="sRec">🎙️ 錄音測試：錄 5 秒再播放</button><button class="btn sm" id="sRecStop" hidden>■ 停止</button><button class="btn sm" id="sRecDel" hidden>🗑 刪掉錄音</button></div>
+     <div class="say" id="sRecRes" role="status" aria-live="polite"></div><audio id="sRecPlay" controls hidden style="width:100%;margin-top:6px"></audio>
+     <div class="row" style="margin-top:8px"><button class="btn sm" id="sMic">🔤 辨識測試：說 Hello</button></div><div class="say" id="sMicRes" role="status" aria-live="polite"></div>
+     <p class="muted small">錄音聽得到自己的聲音、辨識卻不行：麥克風是好的，問題在語音辨識（網路、瀏覽器${IOS?'、iPhone 的「啟用聽寫」':''}）；練習時可以直接打字，或用手機鍵盤的 🎤 聽寫鍵（如果有）。</p></div><p></p>
     <div class="row"><span>複習方式</span><select id="sSpk"><option value="1" ${store.set.speakReview?'selected':''}>🎤 看中文說英文（建議）</option><option value="0" ${store.set.speakReview?'':'selected'}>看英文想中文</option></select></div><p></p>
     <div class="row"><span>每天新片語</span><select id="sNew">${[5,10,15,20].map(n=>`<option ${store.set.newN===n?'selected':''}>${n}</option>`).join('')}</select></div><p></p>
     <div class="row"><span>朗讀速度</span><select id="sRate">${[[0.75,'慢'],[0.9,'標準'],[1,'正常語速']].map(([v,t])=>`<option value="${v}" ${store.set.rate===v?'selected':''}>${t}</option>`).join('')}</select></div>${IOS?`<p class="muted">${IOS_MUTE}</p>`:'<p></p>'}
@@ -1060,8 +1109,10 @@ function renderStats(){
   const ws=$('#wkSpeak');if(ws)ws.onclick=()=>startStudy(weakList(10).map(x=>x.id),[],{speak:true});
   const wl=$('#wkListen');if(wl)wl.onclick=()=>startListen(weakList(10).map(x=>x.id),'常忘的片語');
   const pe=$('#sPlanEnd');if(pe)pe.onclick=()=>{if(confirm('結束 3 個月計畫？（學習紀錄不會刪除）')){store.plan=null;save();renderStats()}};
-  $('#sMic').onclick=()=>{const box=$('#sMicRes');if(!SR){box.textContent=recErr('unsupported');return}box.textContent='🎤 請說：Hello';
-    recognize().then(alts=>{const r=scoreSpeech('Hello',alts);box.innerHTML=r.score>=80?`✅ 可以用！聽到：${esc(r.heard)}`:`聽到：${esc(r.heard||'（沒聽到）')}。再按一次，靠近手機說清楚一點。`}).catch(e=>{box.textContent=recErr(e)})};
+  $('#sRec').onclick=()=>{const b=$('#sMicRes');if(b)b.textContent='';mtStart()};$('#sRecStop').onclick=mtStop;$('#sRecDel').onclick=()=>mtClose('已刪掉錄音。');
+  $('#sMic').onclick=()=>{const box=$('#sMicRes');mtClose();if(!SR){box.textContent=recErr('unsupported')+KB_ALT;return}
+    box.textContent='⏳ 正在啟動語音辨識…如果瀏覽器問能不能使用麥克風，請按「允許」。';
+    recOnce(ph=>{if(ph==='listening')box.textContent='🎤 請說：Hello'}).done.then(alts=>{const r=scoreSpeech('Hello',alts);box.innerHTML=r.score>=80?`✅ 語音辨識可以用！聽到：${esc(r.heard)}`:`聽到：${esc(r.heard||'（沒聽到）')}。再按一次，靠近手機說清楚一點。`}).catch(e=>{if(e!=='cancelled')box.textContent=recErr(e)})};
   $('#sSpk').onchange=e=>{store.set.speakReview=e.target.value==='1';save()};
   $('#sNew').onchange=e=>{store.set.newN=+e.target.value;save()};
   $('#sRate').onchange=e=>{store.set.rate=+e.target.value;save();speak('Nice to meet you.')};
@@ -1071,6 +1122,69 @@ function renderStats(){
   $('#bImp').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const o=JSON.parse(t);if(o.app!=='phrases500'||!o.data||o.data.v!==1)throw 0;if(!confirm('用備份檔取代目前的學習紀錄？'))return;store=Object.assign(blank(),o.data);store.set=Object.assign(blank().set,o.data.set||{});save();applySet();render();toast('✓ 已還原備份')}).catch(()=>toast('⚠️ 這不是本 App 的備份檔'))};
   $('#bReset').onclick=()=>{if(confirm('確定清除全部學習紀錄？建議先匯出備份。')){store=blank();save();applySet();render();toast('已清除')}};
 }
+/* 🎙️ 錄音測試（進度 › 設定 › 麥克風）：你按了才開始，錄最多 5 秒，再在這支手機上播放給你聽。
+   不上傳、不保存：錄音只放在這個畫面的記憶體裡；停止、刪掉、重畫設定頁、換頁、開始練習（stopAll）、App 切到背景時，
+   馬上關掉麥克風（停止音軌）、刪掉錄音（revokeObjectURL）。權限晚到（已經取消或離開了）也馬上關掉麥克風。
+   和「辨識測試：說 Hello」不同：這裡只確認麥克風收得到聲音，不做語音辨識。 */
+const MT_MS={rec:5000,wait:30000,stop:3000};
+let MT=null,mtUrl='',mtAudio=null;
+const mtCan=()=>!!(navigator.mediaDevices&&typeof navigator.mediaDevices.getUserMedia==='function'&&typeof window.MediaRecorder==='function');
+const mtTracks=s=>{try{s&&s.getTracks().forEach(t=>t.stop())}catch(e){}};
+const mtSet=m=>{const b=$('#sRecRes');if(b)b.textContent=m};
+function mtErr(e){const n=e&&e.name;
+  return n==='NotAllowedError'||n==='SecurityError'||n==='PermissionDeniedError'?'🚫 沒有拿到麥克風權限：'+(IOS?'Safari 網址列的 aA › 網站設定 › 麥克風 › 允許，再試一次。':'網址列左邊的圖示 › 網站設定 › 麥克風 › 允許，再試一次。')
+   :n==='NotFoundError'||n==='OverconstrainedError'||n==='DevicesNotFoundError'?'🎙️ 找不到麥克風：請確認裝置有麥克風（外接或耳機麥克風有接好）。'
+   :n==='NotReadableError'||n==='TrackStartError'||n==='AbortError'?'⚠️ 麥克風現在不能用：可能有別的 App（通話、錄音、視訊）正在用，關掉後再試。'
+   :'⚠️ 這次沒辦法錄音，請再試一次。'}
+function mtDraw(){
+  const g=$('#sRec'),s=$('#sRecStop'),d=$('#sRecDel');if(!g)return;
+  g.disabled=!!MT;s.hidden=!MT;s.disabled=!!MT&&MT.ph==='stop';s.textContent=MT&&MT.ph==='wait'?'✕ 取消':'■ 停止';d.hidden=!mtUrl||!!MT;
+}
+function mtClose(msg){
+  const m=MT;MT=null;
+  if(m){clearTimeout(m.timer);const r=m.rec;if(r){r.ondataavailable=r.onstop=r.onerror=null;try{if(r.state!=='inactive')r.stop()}catch(e){}}mtTracks(m.stream)}
+  if(mtAudio){try{mtAudio.pause()}catch(e){}mtAudio.removeAttribute('src');try{mtAudio.load()}catch(e){}mtAudio.hidden=true;mtAudio=null}
+  if(mtUrl){URL.revokeObjectURL(mtUrl);mtUrl=''}
+  if(msg!==undefined)mtSet(msg);mtDraw();
+}
+function mtStart(){
+  if(MT)return;
+  stopSpeak();stopRec();mtClose();
+  if(!mtCan())return mtSet((window.isSecureContext===false?'這個網址不能使用麥克風（要用 https 開啟）。':'這個瀏覽器不支援錄音測試。')+'可以用手機內建的錄音 App 確認麥克風；練習時'+KB_ALT);
+  const m={ph:'wait',timer:0,chunks:[]};MT=m;mtDraw();
+  mtSet('⏳ 正在等麥克風權限…如果瀏覽器問能不能使用麥克風，請按「允許」。');
+  m.timer=setTimeout(()=>{if(MT===m)mtClose('⌛ 等不到麥克風權限：請在瀏覽器的提示按「允許」，再按一次錄音測試。')},MT_MS.wait);
+  let p;try{p=navigator.mediaDevices.getUserMedia({audio:true})}catch(e){p=Promise.reject(e)}
+  Promise.resolve(p).then(stream=>{
+    if(MT!==m){mtTracks(stream);return}
+    clearTimeout(m.timer);m.stream=stream;
+    let rec;try{rec=new MediaRecorder(stream);m.rec=rec;rec.start()}catch(e){mtClose('⚠️ 拿得到麥克風，但這個瀏覽器不能錄音測試。可以改用辨識測試，或用手機內建的錄音 App 確認。');return}
+    rec.ondataavailable=e=>{if(MT===m&&e.data&&e.data.size)m.chunks.push(e.data)};
+    rec.onerror=e=>{if(MT===m)mtClose(mtErr(e&&e.error))};
+    rec.onstop=()=>{
+      mtTracks(stream);if(MT!==m)return;
+      clearTimeout(m.timer);MT=null;
+      if(!m.chunks.length)return mtClose('沒有錄到聲音資料，請再試一次。');
+      const a=$('#sRecPlay');
+      try{mtUrl=URL.createObjectURL(new Blob(m.chunks,{type:rec.mimeType||m.chunks[0].type||''}))}catch(e){return mtClose('⚠️ 錄到聲音了，但這個瀏覽器不能播放這段錄音。')}
+      if(a){mtAudio=a;a.src=mtUrl;a.hidden=false}
+      mtSet('✅ 錄好了：按 ▶ 播放。聽得到自己的聲音＝麥克風收得到聲音；完全沒聲音或只有雜音，請檢查麥克風、音量或靜音模式，再錄一次。');mtDraw();
+    };
+    m.ph='rec';mtDraw();mtSet('🔴 錄音中…請說一句話（最多 5 秒，可以先按「■ 停止」）。');
+    m.timer=setTimeout(()=>{if(MT===m)mtStop()},MT_MS.rec);
+  }).catch(e=>{if(MT===m)mtClose(mtErr(e))});
+}
+function mtStop(){
+  const m=MT;if(!m)return;
+  if(m.ph==='wait')return mtClose('已取消，沒有錄音。');
+  if(m.ph!=='rec')return;
+  m.ph='stop';clearTimeout(m.timer);mtDraw();mtSet('⏳ 準備播放…');
+  m.timer=setTimeout(()=>{if(MT===m)mtClose('錄音沒有正常結束，請再試一次。')},MT_MS.stop);
+  try{m.rec.stop()}catch(e){mtClose(mtErr(e))}
+}
+/* App 切到背景或關掉頁面：停止錄音測試、刪掉錄音 */
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(MT||mtUrl))mtClose('App 切到背景：已停止錄音測試並刪掉錄音。')});
+addEventListener('pagehide',()=>mtClose());
 function applySet(){
   document.documentElement.style.setProperty('--fs',store.set.fs+'px');
   document.documentElement.classList.toggle('dark',store.set.theme==='dark');
@@ -1078,8 +1192,8 @@ function applySet(){
 }
 /* ---------- 11 啟動與更新 ---------- */
 let cur='today';
-function render(){({today:renderToday,list:renderList,dlg:renderDlg,quiz:renderQuiz,stats:renderStats})[cur]()}
-function go(pg){cur=pg;$$('.page').forEach(p=>p.classList.toggle('on',p.id==='pg-'+pg));$$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.pg===pg));render();scrollTo(0,0)}
+function render(){mtClose();({today:renderToday,list:renderList,dlg:renderDlg,quiz:renderQuiz,stats:renderStats})[cur]()}
+function go(pg){stopRec();cur=pg;$$('.page').forEach(p=>p.classList.toggle('on',p.id==='pg-'+pg));$$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.pg===pg));render();scrollTo(0,0)}
 $$('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.pg));
 $('#appVer').textContent='V'+APP_VERSION;
 applySet();render();

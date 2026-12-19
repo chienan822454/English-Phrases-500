@@ -1,10 +1,12 @@
 // 介面測試（Playwright／Chromium）：node tests/ui_test.js 網站網址
-// （含 V1.6.0 💬 追問模式：規則、打字和 🎤 完整一輪、辨識失敗改打字、晚到的辨識結果、離線、不存回答）
+// （含 V1.6.0 💬 追問模式：規則、打字和 🎤 完整一輪、辨識失敗改打字、晚到的辨識結果、離線、不存回答；
+//  V1.6.1：🎤「說完了」保留剛才說的話、「取消」不要、啟動中／逾時、設定頁 🎙️ 錄音測試（Chromium 假麥克風＋模擬權限））
 const { chromium } = require('playwright');
 const URL0 = process.argv[2] || 'http://localhost:8080/';
 let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) } else console.log('✓ ' + m) };
 (async () => {
-  const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+  // 假麥克風（Chromium 內建的測試音源）：錄音測試真的用 getUserMedia＋MediaRecorder 錄、播放；不是實體麥克風
+  const b = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-TW' });
   const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()) });
@@ -13,7 +15,8 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
     Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { (window.__spoken = window.__spoken || []).push(u.text); setTimeout(() => u.onend && u.onend(), 5) }, cancel() {}, getVoices: () => [{ name: 'Test US', lang: 'en-US' }, { name: 'Test TW', lang: 'zh-TW' }], onvoiceschanged: null }, configurable: true });
     window.SpeechSynthesisUtterance = function (t) { this.text = t };
     // 新版 Chromium 也有不加前綴的 SpeechRecognition，兩個都換成測試用的
-    // 一次辨識：回傳 window.__say（__sayErr＝出錯、__sayDelay＝晚一點才回來）
+    // 一次辨識：先通知開始聽（onstart；__srNoStart＝一直沒開始），回傳 window.__say（__sayErr＝出錯、__sayDelay＝晚一點才回來）；
+    // __sayHold＝一直聽，要按「說完了」（stop）才交回結果；abort 會像瀏覽器一樣晚一點送 aborted 錯誤和結束通知
     // 🎙️ 開口說用連續聽寫（continuous）：每次 start 依序用 window.__talk 的一段 {say:[句子], end:true＝說完自己停, err:錯誤}
     window.__srStarts = 0;
     window.SpeechRecognition = window.webkitSpeechRecognition = class {
@@ -30,10 +33,16 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
           return;
         }
         const say = window.__say || '', err = window.__sayErr;
+        this.say = say;
+        if (!window.__srNoStart) setTimeout(() => this.onstart && this.onstart(), 5);
+        if (window.__sayHold) { this.held = true; return }
         setTimeout(() => { if (err) this.onerror && this.onerror({ error: err }); else this.onresult && this.onresult({ results: [[{ transcript: say }]] }); this.onend && this.onend() }, window.__sayDelay || 20)
       }
-      abort() { this.open = false }
-      stop() { if (this.open) { this.open = false; setTimeout(() => this.onend && this.onend(), 10) } else this.stopReq = true }
+      abort() { this.open = false; window.__srAborts = (window.__srAborts || 0) + 1; if (!this.continuous) setTimeout(() => { this.onerror && this.onerror({ error: 'aborted' }); this.onend && this.onend() }, 15) }
+      stop() {
+        if (this.held) { this.held = false; setTimeout(() => { this.onresult && this.onresult({ results: [[{ transcript: this.say }]] }); this.onend && this.onend() }, 30); return }
+        if (this.open) { this.open = false; setTimeout(() => this.onend && this.onend(), 10) } else this.stopReq = true
+      }
     };
   });
   await p.goto(URL0);
@@ -379,12 +388,40 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   await p.click('#fuMic');
   await p.waitForFunction(() => document.querySelector('#fuMsg') && document.querySelector('#fuMsg').textContent.includes('網路'));
   ok((await p.locator('#fuMsg').innerText()).includes('打字') && await p.inputValue('#fuIn') === 'Near Taipei.', '追問模式 🎤：辨識失敗時說明原因、可以改用打字，打好的字還在');
-  await p.evaluate(() => { window.__sayErr = ''; window.__say = 'late words'; window.__sayDelay = 400; window.__spoken = [] });
+  // V1.6.1：「■ 說完了」＝交回剛才說的話（放進框裡、接在打好的字後面、不自動送出）；「✕ 取消」＝這次不要
+  await p.evaluate(() => { window.__sayErr = ''; window.__say = 'I read a book'; window.__sayHold = true; window.__spoken = [] });
+  await p.fill('#fuIn', 'Near Taipei.'); await p.click('#fuMic');
+  await p.waitForFunction(() => /說完了/.test(document.querySelector('#fuMic').textContent));
+  ok(await p.locator('#study [data-a="sayQ"]').isDisabled() && await p.locator('#fuFin').isDisabled() && await p.locator('#fuCancel').isVisible() && await p.evaluate(() => FU.lis === 'listening' && document.querySelector('#fuIn').readOnly) && (await p.locator('#fuLive').innerText()).includes('正在聽'), '追問模式：正在聽的時候不能朗讀、不能送出，有「■ 說完了」和「✕ 取消」');
+  await p.evaluate(() => fuFin());
+  ok(await p.evaluate(() => FU.st === 'a2' && FU.lis === 'listening'), '追問模式：正在聽的時候不會送出');
   await p.click('#fuMic');
-  ok(await p.locator('#study [data-a="sayQ"]').isDisabled() && (await p.locator('#fuMic').innerText()).includes('停止'), '追問模式：正在聽的時候不能按朗讀');
+  ok(await p.evaluate(() => FU.lis === 'finishing') && await p.locator('#fuMic').isDisabled() && (await p.locator('#fuMic').innerText()).includes('轉成文字'), '追問模式：按「■ 說完了」後顯示「轉成文字中」');
+  await p.waitForFunction(() => !FU.lis);
+  ok(await p.inputValue('#fuIn') === 'Near Taipei. I read a book' && await p.evaluate(() => FU.st === 'a2' && !FU.mic && recNow === null) && (await p.locator('#fuMsg').innerText()).includes('已放進框裡'), '追問模式：按「■ 說完了」保留剛才說的話，接在打好的字後面，不自動送出');
+  await p.waitForTimeout(100);
+  ok(await p.inputValue('#fuIn') === 'Near Taipei. I read a book', '追問模式：說完了之後沒有重複放進框裡');
+  await p.fill('#fuIn', 'Near Taipei.'); await p.evaluate(() => { window.__say = 'cancel me' });
+  await p.click('#fuMic'); await p.waitForFunction(() => FU.lis === 'listening');
+  await p.click('#fuCancel');
+  await p.waitForTimeout(200);
+  ok(await p.inputValue('#fuIn') === 'Near Taipei.' && await p.evaluate(() => !FU.lis && !FU.mic && recNow === null) && (await p.locator('#fuMsg').innerText()).includes('已取消') && await p.locator('#fuCancel').count() === 0, '追問模式：按「✕ 取消」不要這次說的，打好的字還在，晚到的 aborted 不顯示錯誤');
+  // 自動結束（停一下）也保留內容；聽太久到時間上限＝自動說完了
+  await p.evaluate(() => { REC_MS.listen = 150; window.__say = 'by bus' });
   await p.click('#fuMic');
-  await p.waitForTimeout(600);
-  ok(await p.inputValue('#fuIn') === 'Near Taipei.' && await p.evaluate(() => !FU.lis), '追問模式：按「■ 停止聽」後，晚到的辨識結果不會改到回答');
+  await p.waitForFunction(() => !FU.lis);
+  ok(await p.inputValue('#fuIn') === 'Near Taipei. by bus', '追問模式：聽到時間上限會自動「說完了」，保留內容');
+  await p.evaluate(() => { REC_MS.listen = 20000; window.__srNoStart = true });
+  // 還在等權限／辨識服務開始：🎤 停用、可以取消；等太久顯示逾時，可以改打字
+  await p.fill('#fuIn', 'Near Taipei.'); await p.click('#fuMic');
+  ok(await p.evaluate(() => FU.lis === 'starting') && await p.locator('#fuMic').isDisabled() && (await p.locator('#fuMic').innerText()).includes('啟動麥克風') && (await p.locator('#fuLive').innerText()).includes('允許'), '追問模式：等麥克風權限時顯示「啟動麥克風」，提醒按允許');
+  await p.click('#fuCancel'); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => !FU.lis && recNow === null) && await p.inputValue('#fuIn') === 'Near Taipei.', '追問模式：啟動中也可以取消');
+  await p.evaluate(() => { REC_MS.start = 200 });
+  await p.click('#fuMic');
+  await p.waitForFunction(() => document.querySelector('#fuMsg') && document.querySelector('#fuMsg').textContent.includes('等不到'), null, { timeout: 3000 }).catch(() => {});
+  ok(await p.evaluate(() => !FU.lis && !FU.mic && recNow === null) && (await p.locator('#fuMsg').innerText()).includes('打字') && await p.inputValue('#fuIn') === 'Near Taipei.', '追問模式：辨識服務一直沒開始，到時間會停止、說明原因、可以改打字');
+  await p.evaluate(() => { REC_MS.start = 30000; window.__sayHold = false; window.__srNoStart = false; window.__say = 'late words'; window.__sayDelay = 400 });
   await p.click('#fuMic'); await p.click('#fuSkip');
   await p.waitForTimeout(600);
   ok(await p.evaluate(() => FU.i === 1 && FU.st === 'a1' && FU.d1 === '' && !FU.lis) && (await p.locator('#study').innerText()).includes("What's your favorite food?"), '追問模式：換下一題，上一題晚到的辨識結果不會跑進新題目');
@@ -408,6 +445,61 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗ ' + m) }
   await ctx.setOffline(false);
   // 寬度沒有超出手機畫面
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '手機畫面沒有橫向捲動');
+  // 🎙️ 錄音測試（進度 › 設定 › 麥克風）：Chromium 假麥克風真的錄、播放；停止後關掉麥克風、刪掉錄音（不是實體麥克風測試）
+  const ctxM = await b.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'] });
+  const pm = await ctxM.newPage(); pm.on('pageerror', e => errs.push(e.message));
+  await pm.addInitScript(() => {
+    Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { setTimeout(() => u.onend && u.onend(), 5) }, cancel() {}, getVoices: () => [] }, configurable: true }); window.SpeechSynthesisUtterance = function (t) { this.text = t };
+    // 記下每次拿到的麥克風音軌和建立／刪掉的錄音網址，檢查有沒有關掉、刪掉；__gum＝改用測試用的權限結果
+    window.__tracks = []; window.__urls = []; window.__revoked = [];
+    const md = navigator.mediaDevices, real = md.getUserMedia.bind(md);
+    md.getUserMedia = c => (window.__gum ? window.__gum(c) : real(c)).then(st => { st.getTracks().forEach(t => window.__tracks.push(t)); return st });
+    const cu = URL.createObjectURL, ru = URL.revokeObjectURL;
+    URL.createObjectURL = o => { const u = cu(o); window.__urls.push(u); return u }; URL.revokeObjectURL = u => { window.__revoked.push(u); ru(u) };
+  });
+  await pm.goto(URL0);
+  await pm.click('.tabs button[data-pg="stats"]');
+  ok(await pm.locator('#micSet').isVisible() && (await pm.locator('#sRec').innerText()).includes('錄音測試') && (await pm.locator('#sMic').innerText()).includes('辨識測試'), '設定：麥克風有「🎙️ 錄音測試」和「🔤 辨識測試」兩種');
+  await pm.click('#sRec');
+  await pm.waitForFunction(() => document.querySelector('#sRecRes').textContent.includes('錄音中'), null, { timeout: 5000 }).catch(() => {});
+  ok(await pm.evaluate(() => MT && MT.ph === 'rec' && MT.rec.state === 'recording' && __tracks.length === 1 && __tracks[0].readyState === 'live') && await pm.locator('#sRec').isDisabled() && await pm.locator('#sRecStop').isVisible(), '錄音測試：允許後開始錄音（假麥克風），可以按「■ 停止」');
+  await pm.waitForTimeout(1200);
+  await pm.click('#sRecStop');
+  await pm.waitForFunction(() => !document.querySelector('#sRecPlay').hidden, null, { timeout: 5000 }).catch(() => {});
+  const rm = await pm.evaluate(() => { const a = document.querySelector('#sRecPlay'); return { src: a.src, url: __urls[0], ended: __tracks.every(t => t.readyState === 'ended'), mt: MT, del: !document.querySelector('#sRecDel').hidden, msg: document.querySelector('#sRecRes').textContent } });
+  ok(rm.src.startsWith('blob:') && rm.src === rm.url && rm.ended && rm.mt === null && rm.del && rm.msg.includes('錄好了'), '錄音測試：停止後關掉麥克風，顯示播放器（錄音只在這個畫面）');
+  const pl = await pm.evaluate(() => { const a = document.querySelector('#sRecPlay'); a.muted = true; return a.play().then(() => new Promise(r => setTimeout(() => r({ t: a.currentTime, err: a.error && a.error.code }), 500))).catch(e => ({ err: String(e) })) });
+  ok(!pl.err && pl.t > 0, `錄音測試：錄到的聲音可以播放（${pl.t ? pl.t.toFixed(2) + ' 秒' : JSON.stringify(pl)}）`);
+  await pm.click('#sRecDel');
+  ok(await pm.evaluate(() => { const a = document.querySelector('#sRecPlay'); return a.hidden && !a.getAttribute('src') && __revoked.includes(__urls[0]) && mtUrl === '' }) && (await pm.locator('#sRecRes').innerText()).includes('已刪掉'), '錄音測試：「🗑 刪掉錄音」刪掉錄音、隱藏播放器');
+  // 錄到一半換頁：馬上關掉麥克風
+  await pm.click('#sRec');
+  await pm.waitForFunction(() => MT && MT.ph === 'rec', null, { timeout: 5000 }).catch(() => {});
+  await pm.click('.tabs button[data-pg="today"]');
+  await pm.waitForTimeout(100);
+  ok(await pm.evaluate(() => MT === null && __tracks.length === 2 && __tracks.every(t => t.readyState === 'ended') && mtUrl === ''), '錄音測試：錄到一半換頁，馬上關掉麥克風、不留錄音');
+  // 錄好了、還沒刪就換頁：錄音也刪掉
+  await pm.click('.tabs button[data-pg="stats"]'); await pm.evaluate(() => { MT_MS.rec = 600 });
+  await pm.click('#sRec');
+  await pm.waitForFunction(() => !document.querySelector('#sRecPlay').hidden, null, { timeout: 5000 }).catch(() => {});
+  const u3 = await pm.evaluate(() => mtUrl);
+  ok(u3.startsWith('blob:') && await pm.evaluate(() => __tracks.every(t => t.readyState === 'ended')), '錄音測試：5 秒（測試改短）到了自動停止、關掉麥克風');
+  await pm.click('.tabs button[data-pg="list"]');
+  ok(await pm.evaluate(u => mtUrl === '' && __revoked.includes(u), u3), '錄音測試：換頁時刪掉還沒刪的錄音');
+  // 權限被拒、權限晚到（已經取消了）、瀏覽器不支援
+  await pm.click('.tabs button[data-pg="stats"]');
+  await pm.evaluate(() => { window.__gum = () => Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' })) });
+  await pm.click('#sRec'); await pm.waitForTimeout(100);
+  ok((await pm.locator('#sRecRes').innerText()).includes('沒有拿到麥克風權限') && await pm.evaluate(() => MT === null) && !(await pm.locator('#sRec').isDisabled()), '錄音測試：不允許麥克風時說明怎麼打開權限，可以再試');
+  await pm.evaluate(() => { window.__late = []; window.__gum = c => new Promise(r => setTimeout(() => { const t = { readyState: 'live', stop() { this.readyState = 'ended' } }; window.__late.push(t); r({ getTracks: () => [t] }) }, 400)) });
+  await pm.click('#sRec');
+  ok((await pm.locator('#sRecRes').innerText()).includes('等麥克風權限') && (await pm.locator('#sRecStop').innerText()).includes('取消'), '錄音測試：等權限時顯示「✕ 取消」');
+  await pm.click('#sRecStop'); await pm.waitForTimeout(600);
+  ok(await pm.evaluate(() => MT === null && __late.length === 1 && __late[0].readyState === 'ended') && (await pm.locator('#sRecRes').innerText()).includes('已取消'), '錄音測試：取消後才拿到權限，馬上關掉麥克風');
+  await pm.evaluate(() => { window.__gum = null; window.MediaRecorder = undefined });
+  await pm.click('#sRec');
+  ok((await pm.locator('#sRecRes').innerText()).includes('不支援錄音測試') && await pm.evaluate(() => MT === null), '錄音測試：瀏覽器不支援錄音時說明替代方式');
+  await ctxM.close();
   // 📱 iPhone：靜音模式提醒、語音辨識要打開聽寫
   const ctxI = await b.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
   const pi = await ctxI.newPage();
